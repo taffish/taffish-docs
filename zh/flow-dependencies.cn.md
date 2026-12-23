@@ -1,6 +1,8 @@
 # Flow 与依赖指南
 
-Flow app 是 TAFFISH 用来组合多个 app 的机制。它通过 `<taffish>` 标签和 `[[taf: ...]]` 语法调用其他 taf app，并通过 `[dependencies]` 声明安装依赖。
+[English](../en/flow-dependencies.en.md) | [中文](flow-dependencies.cn.md)
+
+Flow 的 `[[taf: ...]]` 指出某一步调用哪个命令，`[dependencies]` 则告诉安装器要准备哪个版本。本页用 TAFFISH 0.13.0 演示如何核对二者。输出目录、报告和交付要求见 [Flow 开发者指南](taf-flow-developer-guide.cn.md)。
 
 ## 目录
 
@@ -12,6 +14,7 @@ Flow app 是 TAFFISH 用来组合多个 app 的机制。它通过 `<taffish>` �
 - [多版本依赖](#多版本依赖)
 - [依赖同步](#依赖同步)
 - [安装行为](#安装行为)
+- [通过 MCP 查看步骤](#通过-mcp-查看步骤)
 - [设计建议](#设计建议)
 - [常见错误](#常见错误)
 
@@ -35,39 +38,39 @@ Flow 不适合：
 
 ## 基本写法
 
-`src/main.taf`：
+以下是 Core 的虚构计数器示例，只练习静态检查和编译，不需要安装或运行子 App。用空白练习目录开始：
+
+```sh
+taf new counter-flow --flow --version 0.1.0
+cd counter-flow
+```
+
+把 `counter-flow` 内的 `src/main.taf` 改成：
 
 ```taf
+ARGS
+<(@:)count>
+RUN
 <taffish>
-[[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]]
-[[taf: taf-multiqc-v1.35-r2 multiqc .]]
+[[taf: taf-contract-demo-v0.1.0-r1 --count 3 ::(@:)count:: ]]
 ```
 
-`taffish.toml`：
+在 `taffish.toml` 末尾加入这一节；已有同名节就合并，不要重复建节：
 
 ```toml
-[package]
-name = "qc-flow"
-kind = "flow"
-version = "0.1.0"
-release = 1
-license = "Apache-2.0"
-main = "src/main.taf"
-
-[repository]
-url = "https://github.com/taffish/qc-flow"
-
-[command]
-name = "taf-qc-flow"
-
-[runtime]
-pipe = false
-command_mode = false
-
 [dependencies]
-taf-fastqc = "0.12.1-r1"
-taf-multiqc = "1.35-r2"
+taf-contract-demo = "0.1.0-r1"
 ```
+
+在项目根运行以下命令。后两条只显示 shell 文本，不把它交给 shell 执行：
+
+```sh
+taf check
+taffish src/main.taf
+taffish src/main.taf @count: --quiet @:
+```
+
+对照两次输出。第一份应包含 `taf-contract-demo-v0.1.0-r1 --compile --count 3`，第二份在 `3` 后追加 `--quiet`。固定参数由父流程提供，可选块只在传入时增加参数。这个例子不验证子工具是否存在、重复 `--count` 时谁优先，也不代表项目可以发布。
 
 ## `[[taf: ...]]`
 
@@ -77,7 +80,7 @@ taf-multiqc = "1.35-r2"
 [[taf: taf-command args...]]
 ```
 
-在 TAFFISH 0.11.0 中，内联分隔符必须写在**源码**里，不能靠参数值拼出调用。值中包含 `]]` 或 `[[taf:` 不会截断或创建调用。完整源码注释行不扫描；代码行末尾的 shell 注释不在此例。`taf check/build` 静态发现依赖，不执行调用。这是解析规则，不是 shell 转义；见[参数示例](taf-script-tutorial.cn.md#内置参数)。
+从 TAFFISH 0.11.0 起，内联分隔符必须写在**源码**里，不能靠参数值拼出调用。值中包含 `]]` 或 `[[taf:` 不会截断或创建调用。完整源码注释行不扫描；代码行末尾的 shell 注释不在此例。`taf check` 和 `taf build` 静态发现依赖，不执行调用。这是解析规则，不是 shell 转义；见[参数示例](taf-script-tutorial.cn.md#内置参数)。
 
 推荐使用 exact versioned command：
 
@@ -115,11 +118,12 @@ fi
 循环中也应该在循环体的实际步骤处调用：
 
 ```taf
+export bam mapq
 while IFS="$(printf '\t')" read -r sample_id bam || [ -n "$sample_id" ]; do
     [[taf: taf-rseqc-v5.0.4-r2 bam_stat.py -i '"$bam"' -q '"$mapq"' ]] \
         </dev/null \
         > "$outdir/03_results/rseqc/$sample_id.bam_stat.txt" \
-        2>> "$outdir/01_logs/steps/03_rseqc.log"
+        2>> "$outdir/01_logs/steps/03_rseqc.log" || exit 1
 done < "$outdir/00_inputs/bam_files.tsv"
 ```
 
@@ -144,6 +148,7 @@ done < "$outdir/00_inputs/bam_files.tsv"
 helper script，再在真实 call site 用相应 taf 依赖执行，例如：
 
 ```taf
+export script
 [[taf: taf-tool-vX-rY sh '"$script"' ]] </dev/null
 ```
 
@@ -155,13 +160,12 @@ call site 处的 `[[taf: ...]]`。
 
 Flow 经常需要把“面向用户的领域参数”和“底层工具的原生参数”连接起来。`(@:)` 块参数就是为这个场景准备的。
 
-示例：
+下例只演示参数位置。假设输入和输出目录名已经过检查，不含空格或 shell 特殊字符，输出目录为本次专用。真实项目还要验证路径和覆盖策略。
 
 ```taf
 ARGS
 <!(--/-i)input>
-<(--/-o)outdir>
-  qc
+<!(--/-o)outdir>
 <(--/-t)threads>
   4
 
@@ -169,7 +173,7 @@ ARGS
 
 RUN
 <taffish>
-mkdir -p ::outdir::
+mkdir -p ::outdir:: || exit 1
 [[taf: taf-fastqc-v0.12.1-r1 fastqc --threads ::threads:: --outdir ::outdir:: ::input:: ::(@:)fastqc-step::]]
 ```
 
@@ -215,7 +219,7 @@ helper script 生成的真实工具命令中，而不是只追加到 `sh "$scrip
 
 ## 依赖声明
 
-每个被 flow 调用的 taf app 都应在 `[dependencies]` 中声明：
+在 `taffish.toml` 里，键是**不加引号、不带版本的命令名**，值是带双引号的完整版本。Core 读取的是受限 TOML 子集，`"taf-fastqc"` 的引号会成为键的一部分，不能通过 `taf-` 前缀检查。不要把 Index 的 JSON 键原样粘进 TOML。
 
 ```toml
 [dependencies]
@@ -223,29 +227,9 @@ taf-fastqc = "0.12.1-r1"
 taf-multiqc = "1.35-r2"
 ```
 
-key 是 command 基础名，不带版本：
-
-```text
-taf-fastqc
-```
-
-value 是 version id：
-
-```text
-0.12.1-r1
-```
-
-它对应的带版本命令是：
-
-```text
-taf-fastqc-v0.12.1-r1
-```
-
-不要写成：
-
-```toml
-taf-fastqc-v0.12.1-r1 = "0.12.1-r1"
-```
+- `taf-fastqc = "0.12.1-r1"` 对应 `taf-fastqc-v0.12.1-r1`。`-v` 是连接符。版本本身若以 `v` 开头，要保留它：`taf-demo = "v0.1.0-r1"` 对应 `taf-demo-vv0.1.0-r1`。
+- 若版本含 `-v`，先声明再构建。例如 `taf-demo-v1-v2-r1` 要表示 `taf-demo` 的 `1-v2-r1`，先写 `taf-demo = "1-v2-r1"`。再声明 `taf-demo-v1 = "2-r1"` 会造成歧义，检查和构建都会停止。只留符合实际身份的一项。
+- 开发时可以使用 `"latest"`。它不锁定版本；正式 Flow 同时固定源码调用和清单，不能只把裸命令旁的声明改成精确版本。
 
 ## 多版本依赖
 
@@ -253,8 +237,8 @@ taf-fastqc-v0.12.1-r1 = "0.12.1-r1"
 
 ```taf
 <taffish>
-[[taf: taf-align-v2.0.0-r1 old.fq]]
-[[taf: taf-align-v2.1.0-r1 new.fq]]
+[[taf: taf-align-v2.0.0-r1 align old.fq]] || exit 1
+[[taf: taf-align-v2.1.0-r1 align new.fq]]
 ```
 
 对应：
@@ -268,72 +252,41 @@ taf-align = ["2.0.0-r1", "2.1.0-r1"]
 
 ## 依赖同步
 
-`taf build` 会根据 flow 的 `src/main.taf` 同步 `[dependencies]`，并移除过时依赖。
+`taf check` 从 `[package].main` 指定的主文件（默认 `src/main.taf`）中静态识别 `<taffish>` 块里的内联调用。它能报告未声明的依赖或精确版本不匹配，不替你改清单。先确认调用点和版本正确。
 
-建议流程：
-
-```sh
-taf check
-taf build
-taf check
-```
-
-例如，若 `src/main.taf` 调用：
-
-```taf
-[[taf: taf-dep-tool-v0.1.0-r1 in.fa]]
-[[taf: taf-new-tool-v1.2.3-r4 out.fa]]
-```
-
-运行 `taf build` 后，`taffish.toml` 应包含：
-
-```toml
-[dependencies]
-taf-dep-tool = "0.1.0-r1"
-taf-new-tool = "1.2.3-r4"
-```
-
-如果 `taf check` 报依赖缺失或版本不一致，通常说明：
-
-- `src/main.taf` 中调用了新的 taf app。
-- `[dependencies]` 没有更新。
-- 调用的 exact version 与声明版本不一致。
-
-发布前一定要重新运行：
+**构建会写文件。** 在保存好原清单后，运行：
 
 ```sh
 taf build
 taf check
 ```
+
+Flow 命令构建先同步 `[dependencies]`，再查构建缓存。因此即便显示 `up_to_date`，过时条目和节内注释也可能已删除。检查清单差异，尤其是同一命令的多版本调用。主文件中没有可识别的调用时，手写声明也可能被移除。不要用虚假调用保留它。
 
 ## 安装行为
 
-当用户安装 flow：
+公开索引安装会先解析并安装所选 Flow 版本的依赖，再安装 Flow。数组中每一版都需要。用已收录的版本查看计划，例如：
 
 ```sh
-taf install qc-flow
+taf install --dry-run bam-qc-flow 0.2.0-r1
 ```
 
-`taf install` 会读取 index 中的 dependencies，并先安装依赖，再安装 flow 本身。
+预览不安装，也不验证实际执行。`taf install --from .` 安装本地项目时不使用公开索引，也不代装依赖。运行前用 `taf which` 逐个核对完整版本与范围。
 
-单版本依赖：
+## 通过 MCP 查看步骤
 
-```json
-"dependencies": {
-  "taf-fastqc": "0.12.1-r1",
-  "taf-multiqc": "1.35-r2"
-}
-```
+在[只读连接](taffish-mcp.cn.md)中，用 `taffish_get_help` 查询 `topic=flow`、`section=Quick start`。用 `taffish_compile_source` 预览草稿时，把示例参数作为 `args` 字符串数组传入，省去命令名。缺少必填位置参数时，查看 `error.message` 和可用的 `error.hint`。
 
-多版本依赖：
+**从源码定位步骤。** 向 `taffish_summarize_file` 传入主文件的 `path`，或用 `taffish_summarize_source` 读取源码。先查 `flow.issues`，再按源码顺序看 `flow.steps`。加上 `step=1` 可以查第一个调用的子帮助。内联调用在外层正文执行前编译，实际执行顺序由 shell 控制。
 
-```json
-"dependencies": {
-  "taf-align": ["1.0.0-r1", "2.0.0-r1"]
-}
-```
+**核对数据去向。** 先接管道，再从左到右处理 `redirects`。在 `a | b < file > log 2>&1` 中，`b` 从 `file` 读取，打开 `log` 时可能截断旧内容，随后把自己的标准输出和标准错误都写入该文件。即使 `a` 的 `streams.stdout` 仍指向管道，也不能据此认定 `b` 收到了数据。
 
-安装器会把数组展开为多个依赖目标。
+跨行管道、heredoc 正文或动态参数块可能使步骤显示 `shell=partial`、`streams=null`。即使 `flow.issues` 为空，流向仍可能未知。检查生成的 shell 和所有重定向，再用真实运行结果核实。
+
+**分清两种子帮助查询。**
+
+- 查源码步骤时，先读 `flow.child.status`。上面的计数器练习未安装子 App 时会返回 `unavailable`。有 `flow.child.help_query` 时，用它调用 `taffish_get_app_interface`。若 `classic` 连接为本次步骤查询指定了 `userHome` 或 `systemHome`，后续查帮助须连接使用同一安装目录的服务。
+- 查已安装 Flow 的公开参数块时，在 `taffish_get_app_interface` 中沿用父版本的目标、范围、`interfaceSha256` 和 `provenanceSha256`，再指定入口、用法和 `slot`。若 `slotResolution.helpResolved=true`，只用 `slotResolution.helpQuery` 中的参数查子帮助。继续查下一层槽时，再带上上一跳的 `trail`，指定子用法和槽。匹配到帮助后仍须实测参数转交。`dispatch=flow` 仅支持预览。
 
 ## 设计建议
 
@@ -364,7 +317,7 @@ taf install qc-flow
 
 安装 flow 后运行失败：
 
-- 先运行 `taf which <dependency-command>`。
+- 先运行 `taf which fastqc 0.12.1-r1` 这样的精确查询。
 - 确认依赖版本已安装。
 - 确认 flow 调用的是 exact versioned command。
 

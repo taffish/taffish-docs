@@ -1,5 +1,7 @@
 # 官方 taf-app 精修手册
 
+[English](../en/taf-app-curation-guide.en.md) | [中文](taf-app-curation-guide.cn.md)
+
 本文面向 TAFFISH Hub 官方维护者，用于把一个通过 `taf new` 创建的 app
 整理成可以发布、可以索引、可以作为后续 app 模板参考的成品。
 
@@ -7,7 +9,7 @@
 curation guide：当你拿到一个 app 目录时，应该检查什么、修改什么、保持什么不动，
 以及怎样判断一个 app 是否足够好。
 
-`augustus` 是当前官方 Hub 的首个正式 taf-app，可以作为此手册的基准模板。
+本手册按 TAFFISH 0.13.0编写。`augustus` 是早期工具案例；新项目以同版 `taf new` 生成物为准，初始模板还不能发布。
 
 本文偏向维护者判断和 checklist。字段语义仍以 [`taffish.toml` 规范](taffish-toml-spec.cn.md)
 为准，容器实现细节仍以 [容器化 app 最佳实践](container-apps.cn.md) 为准。
@@ -21,6 +23,7 @@ curation guide：当你拿到一个 app 目录时，应该检查什么、修改�
 - [`src/main.taf`](#srcmaintaf)
 - [`docker/Dockerfile`](#dockerdockerfile)
 - [`docs/help.md`](#docshelpmd)
+- [`docs/interface.cwl`](#docsinterfacecwl)
 - [`README.md`](#readmemd)
 - [`release.md`](#releasemd)
 - [Smoke 设计](#smoke-设计)
@@ -54,6 +57,8 @@ taf new my-tool --tool --docker \
   --repo https://github.com/taffish/my-tool
 ```
 
+上例用于自建镜像的工具。无镜像工具用 `taf new my-tool --tool`；Flow 用 `taf new my-flow --flow`。选用一个脚手架，仓库和镜像地址换成实际授权的地址。Flow 核对完整版本依赖、对外参数和结果，不套用工具专属镜像步骤。
+
 然后按顺序精修：
 
 1. 阅读上游文档，确认主命令、辅助命令、版本策略、安装方式、许可证，以及可用时的
@@ -61,7 +66,7 @@ taf new my-tool --tool --docker \
 2. 设计 Dockerfile，让容器包含真实工作流需要的命令，而不只是主程序。
 3. 设计 `src/main.taf`，优先保持薄 wrapper。
 4. 精修 `taffish.toml`，尤其是 image、upstream 和 smoke。
-5. 写 `docs/help.md`，让用户从 `taf-xxx --help` 能直接开始使用。
+5. 写终端帮助 `docs/help.md`，另将 `docs/interface.cwl` 填成与同版实测一致的英文接口说明。
 6. 写 `README.md`，让 GitHub 页面说明安装、使用、容器和维护检查。
 7. 写 `release.md`，让 `taf publish --release` 生成准确的发布说明。
 8. 本地检查、容器 smoke、publish dry-run。
@@ -80,6 +85,7 @@ src/main.taf
 docker/Dockerfile
 README.md
 docs/help.md
+docs/interface.cwl
 release.md
 ```
 
@@ -103,14 +109,14 @@ LICENSE
   证据完整时可随本次 app 直接 `taf publish`，不要求独立 Action 提交。参考源不一致、现有
   定制/未提交改动或 workflow 缺失/损坏时停止并报告，不自动覆盖。
 - 如果许可证确实变化，更新 `LICENSE` 和 `taffish.toml`。
-- 如果 `target/` 是构建产物，不手工编辑；重新运行 `taf build` 或 `taf publish`。
+- 用 `taf build` 重新生成构建产物。保留可复核的验证记录；正式交回时，`target/` 只留普通文件 `.gitkeep`。
 
 ## `taffish.toml`
 
 `taffish.toml` 是 app 元数据核心。维护原则是克制：只使用 `taf`、Hub 和 index
 明确支持的字段，不为了“看起来更完整”添加工具链读不懂的自定义字段。
 
-推荐结构：
+推荐结构（虚构工具，发布前必须替换示例元数据；未核实的引用字段不要填）：
 
 ```toml
 [package]
@@ -166,15 +172,14 @@ test = ["my-tool --help"]
 - `release` 是 TAFFISH 包装层 release。
 - `[container].image` tag 应与 `<version>-r<release>` 对齐。
 - `[repository].url` 是 TAFFISH app 仓库，不是上游仓库。
-- `[meta]` 是可选字段，但公开 Hub app 推荐填写，用于搜索和展示。
+- 建议公开 App 填写可选的 `[meta]`，便于 Hub 检索和展示。本地 `taf search` 不查这些字段，核对收录时可用包名或命令名。
 - `[upstream]` 描述被包装的软件，不描述 TAFFISH app 自己。
 - 对生信工具，精修阶段应查阅上游文档、论文页面、DOI 或 PubMed，确认 canonical
   citation。推荐填写 `citation` 和 `doi`；如果能确认 PMID，也填写 `pmid`。不要猜测引用元数据。
 - 新 release 应该把 `[meta]` 和 `[upstream]` 写在这里；index 侧
   `metadata-overrides.toml` 只用于已经发布且不可变的历史 record 的展示元数据或
   上游归属/引用字段。
-- `command_mode = true` 对 tool app 很重要，用户可以在同一个 app 运行环境/容器中
-  运行辅助命令。
+- `pipe` 和 `command_mode` 应反映实际入口能力；它们是声明，不控制编译器分派。
 - 不要添加当前工具链不理解的字段。
 
 ## `src/main.taf`
@@ -193,8 +198,7 @@ taf-my-tool -- --help
 taf-my-tool -- --input data.txt
 ```
 
-它也支持自动命令模式。如果运行时第一个参数不像选项，TAFFISH 会把这个 argv 当成
-命令放进同一个 app 运行环境/容器中运行：
+`--` 结束 wrapper 选项解析，但不解除自动命令模式。`<taf-app:...>` 的首个运行参数去掉首尾空格、制表符后非空且不以 `-` 开头时，全部实参以空格拼成命令替换主体。传位置参数或子命令时显式写出上游程序名；测试含空格和特殊字符的输入，不要假设 shell 文本保留原始参数边界。
 
 ```sh
 taf-my-tool my-tool --help
@@ -236,13 +240,9 @@ Dockerfile 的目标是让上游工具环境自洽，而不是让 smoke 勉强�
 项目介绍。用户只看 help 就应该能了解基本运行路径、常用选项、输入需求、关键输出和
 简单/固定案例。更长的背景、领域意义、完整数据格式说明和维护说明应放在 README 或
 中心文档中。
-新建 app 或大幅重写文档时，优先从 `repos/apps/templates/app-docs/` 的共享模板起步，
-再按具体 app 裁剪。
+采用英文纯文本。给可复现的小例子，写清输入、选项、输出、覆盖风险、所需资源和挂载位置，说明各后端可用性及替代办法。
 
 示意结构：
-
-共享模板是正式起点。下面的大纲只是展示终端 help 的风格，不应优先于
-`repos/apps/templates/app-docs/` 模板。
 
 ```text
 taf-my-tool 1.0.0-r1
@@ -251,8 +251,8 @@ One-line description.
 
 Usage:
   taf-my-tool [TAF-APP-OPTION]
-  taf-my-tool [UPSTREAM-ARGS...]
-  taf-my-tool -- [UPSTREAM-ARGS...]
+  taf-my-tool [UPSTREAM-OPTIONS...]
+  taf-my-tool -- [UPSTREAM-OPTIONS...]
   taf-my-tool my-tool [UPSTREAM-ARGS...]
   taf-my-tool <COMMAND> [COMMAND-ARGS...]
 
@@ -260,7 +260,7 @@ TAF app options:
   -h, --help       Show this help text
   -v, --version    Show package and command version
   --compile        Print generated shell code instead of running it
-  --               Pass all following arguments to upstream command
+  --               End wrapper options; command mode still applies
 
 Upstream help:
   taf-my-tool -- --help
@@ -296,6 +296,14 @@ Upstream:
 - 明确 command mode：`taf-my-tool COMMAND ...` 会在同一容器中运行 `COMMAND`。
 - 列出容器内重要辅助命令。
 - 不要把大量上游手册全文复制进来，链接到上游文档即可。
+
+## `docs/interface.cwl`
+
+工具和 Flow 的英文 `help-v1` 描述与终端帮助分别维护。按 [App 开发者指南](app-developer-guide.cn.md) 的模板练习起步，再用自己的项目逐项验收：
+
+- 核对 `taffish:app` 下的仓库、包名、命令、完整版本（这里是 `1.0.0-r1`）。首份正式描述的 `taffish:revision` 为 1。
+- 对照同版原始帮助、实际参数和结果，复核入口清单、默认行为、转发、典型组合、标准流、输出和副作用。Flow 需要核对自己的对外接口。每个入口至少有一个 `basic` 场景，每个 `basic` 场景至少有一个 `complete` 示例。
+- `taf check` 离线检查现有描述。旧项目缺文件和有效的 `template` 可通过；错版、格式不符不能通过。发布预演及实际发布（含只发 tag）都要求有效的 `ready` 描述。明确声明的 `partial` 可以发布，仍要列出依据和缺口。静态通过不能代替示例实测和独立验收。
 
 ## `README.md`
 
@@ -336,7 +344,7 @@ project / source / documentation / release page
 ## Maintainer Notes
 taf check
 taf compile -- --help
-taf publish --release --dry-run
+taf publish --build --release --dry-run
 docker build --check -f docker/Dockerfile .
 ```
 
@@ -433,14 +441,14 @@ test = ["python -c 'import my_tool'"]
 - 只是重新运行 index action。
 - 只是通过 `metadata-overrides.toml` 为已经发布且不可变的版本补充 index 侧展示元数据或
   上游归属/引用字段。
-- 没有改变 app 仓库中已发布 tag 的内容。
+- 只修正外部目录里同一完整包装版的接口描述，递增 `taffish:revision`，不替换旧修订、不改已发 tag。
 
 何时增加 release：
 
 - Dockerfile 变了。
 - `src/main.taf` 变了。
 - `taffish.toml` 中影响安装、运行、容器或 smoke 的字段变了。
-- README/help/release 需要对应一次新的正式 app 发布。
+- 发布包内 README、帮助或接口文件有变更；同步更新接口版本，新完整版本的首份正式描述从修订 1 开始。
 - 同一上游版本的 TAFFISH 包装需要修复并重新发布。
 
 何时增加 upstream version：
@@ -452,49 +460,76 @@ smoke/trust 记录的稳定性。
 
 ## 发布前检查
 
-最低检查：
+**核对交付文件。** 在已有仓库的 App 根目录执行：
+
+```sh
+git rev-parse --show-toplevel
+git status --short --untracked-files=all
+git ls-files -- target/ release.md
+git diff --check
+git diff --cached --check
+```
+
+Git 根必须是这个 App 的目录，不能是外层仓库。无 Git 的新项目另行确认目标和建仓授权。复核预计 `git add -A` 的全部差异、未跟踪文件和忽略规则。根 `.gitignore` 忽略 `release.md`，并依次有 `/target/*`、`!/target/.gitkeep`。已跟踪文件不会因忽略而自动退出。确认 `LICENSE` 有正文，`docs/interface.cwl` 与 `target/.gitkeep` 作为普通文件进入拟发布提交。
+
+**核对同版成品。** 以下以薄工具为例；Flow 换成本版命令和真实小输入。构建可能同步依赖，须复查变更。
 
 ```sh
 taf check
-taf compile -- --help
-taf publish --release --dry-run
+taf build
+taf check
+cmp docs/interface.cwl target/.taf-my-tool-v1.0.0-r1/docs/interface.cwl
+target/taf-my-tool-v1.0.0-r1 --version
+target/taf-my-tool-v1.0.0-r1 --help
+target/taf-my-tool-v1.0.0-r1 --compile --help
 ```
 
-容器检查：
+**逐后端验证。** 下面以转发 `--help` 的 Docker 项目为例。[复用已有镜像](container-apps.cn.md#本地测试)且未声明 Dockerfile 时，跳过前两行，仍需验证当前项目和构建出的启动器：
 
 ```sh
 docker build --check -f docker/Dockerfile .
-docker build -t ghcr.io/taffish/my-tool:1.0.0-r1 -f docker/Dockerfile .
-docker run --rm ghcr.io/taffish/my-tool:1.0.0-r1 my-tool --help
+taf build --image --backend docker
+taf run --backend docker -- --help
+TAFFISH_CONTAINER_BACKEND=docker target/taf-my-tool-v1.0.0-r1 -- --help
 ```
 
-如果本地使用 Podman：
+核对每个声明平台。按 `[smoke]` 在全新断网环境中验证命令和退出码；另用真实 wrapper 验证小输入、输出、失败路径和挂载写回。Podman、Apptainer 等后端需要独立实测，不能从 Docker 结果推断。
+
+**按目标渠道预演。** 推荐正式版：
 
 ```sh
-podman run --rm ghcr.io/taffish/my-tool:1.0.0-r1 my-tool --help
+taf publish --build --release --dry-run
 ```
+
+预发布加 `--pre`，非默认维护版加 `--no-latest`。只有只发 tag 时才用 `taf publish --dry-run`。预演可能访问远端，不构建、不提交、不推送。正常应为 `outcome: planned` 和 `remote: checked`，且没有跳过或不可用的必需检查。仅确认首包目标未创建时，用 `--create-repo` 预演，可接受 `remote: missing`，由维护者另行建仓。预演通过不代表已发布。
 
 检查清单：
 
 - `taffish.toml` 无 `TODO`。
 - `[upstream]` 记录上游许可证；对学术生信工具，记录已确认的 `citation`、`doi`，以及可选的 `pmid`。
 - `docs/help.md` 存在并与 command/image/version 一致。
+- 使用 TAFFISH 0.13.0 及以上版本时，待发布提交已包含有效、状态为 `ready` 的 `docs/interface.cwl`，其身份和完整包装版本与本 App 相符。[App 发布指南](app-developer-guide.cn.md#发布)
 - `README.md` 与 command/image/version 一致。
-- `release.md` 第一行真实、简洁、无默认占位。
+- 创建 GitHub Release 时，`release.md` 第一行真实、简洁、无默认占位。
 - `src/main.taf` image tag 与 `[container].image` 一致。
 - Dockerfile 构建出的镜像包含 smoke 中声明的所有命令。
-- `taf publish --release --dry-run` 的 tag 和 message 正确。
+- 发布预演中的仓库、tag、渠道、构建选项和提交说明符合预期。
 
 ## 发布后检查
 
 发布后流程：
 
-1. 等待 app 仓库的 image build workflow 成功。
-2. 确认 GHCR package 可被 index workflow 读取。
-3. 重新运行或等待 `taffish-index` workflow。
-4. 查看 `index/reports/latest.json`。
-5. 确认 app 出现在 `index/index.json`、`index/packages/<name>.json` 和命令索引中。
-6. 本地运行 `taf update`、`taf info <app>`、`taf install <app>`。
+1. 有镜像时，确认构建工作流成功、GHCR 可读、各平台 digest 对应已发布提交。
+2. 等待 `taffish-index` 更新，查 `index/reports/latest.json` 和 `index/index.json`、`index/packages/<name>.json`、`index/commands/<command>.json`。
+3. 按完整包装版核对来源提交、接口来源与修订、镜像、smoke 和信任状态。不要把默认版当成本次发布版。
+
+```sh
+taf update
+taf info my-tool 1.0.0-r1
+taf install --dry-run my-tool 1.0.0-r1
+```
+
+安装预演通过后，经授权在隔离环境实际安装并调用 `taf-my-tool-v1.0.0-r1`。接口随包或由独立目录提供，以本次索引的选择为准；详见 [App 接口](app-interfaces.cn.md)。
 
 如果 index 失败，先区分：
 
@@ -521,7 +556,7 @@ podman run --rm ghcr.io/taffish/my-tool:1.0.0-r1 my-tool --help
 
 ## Augustus 模板要点
 
-`augustus` 是当前官方 Hub 的首个正式 app，适合作为模板，因为它体现了这些原则：
+`augustus` 的早期实践可用于理解这些原则：
 
 - `taffish.toml` 接近 `taf new` 结构，只保留工具链理解的字段。
 - `src/main.taf` 是薄 wrapper，直接委托上游 `augustus`。
@@ -531,5 +566,4 @@ podman run --rm ghcr.io/taffish/my-tool:1.0.0-r1 my-tool --help
 - `README.md` 说明安装、使用、包元数据、容器内容、上游来源和维护检查。
 - `release.md` 首行可直接作为 publish message，正文可作为 GitHub Release notes。
 
-之后新增 app 时，应先让它达到 `augustus` 这个标准，再考虑是否需要更复杂的 wrapper、
-更丰富的测试或更特殊的容器设计。
+不要直接复制旧项目作为新骨架。以同版 `taf new` 为准，补齐英文接口说明、当前工作流和验证证据。

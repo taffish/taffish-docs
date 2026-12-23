@@ -2,15 +2,19 @@
 
 [English](../en/troubleshooting.en.md) | [中文](troubleshooting.cn.md)
 
-这份文档收集 TAFFISH 用户和 app 开发者常见问题。建议先根据报错信息定位到对应
-章节。
+**适用版本为 TAFFISH 0.13.0。** 请用 `taf --version` 核对本机版本，并查阅 [Core 发布页](https://github.com/taffish/taffish/releases)。仍在使用 0.12.0 时，请参阅[对应文档](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
+
+先检查实际调用的路径、版本和安装范围。安装器、索引、App 和容器各自可能报错，先从失败的那一步查起。
 
 ## 目录
 
 - [找不到 `taf` 或已安装的 App 命令](#找不到-taf-或已安装的-app-命令)
 - [系统级安装看起来是空的](#系统级安装看起来是空的)
+- [安装器拒绝替换或 Skill 未更新](#receipt)
+- [Linux 上能显示版本却不能查询](#linux-runtime)
 - [macOS 上 `taffish` 找不到运行库](#macos-上-taffish-找不到运行库)
 - [`taf update` 失败](#taf-update-失败)
+- [App 能运行但没有参数资料](#app-help)
 - [`taf install` 找不到 app](#taf-install-找不到-app)
 - [诊断或修复已有安装](#诊断或修复已有安装)
 - [GitHub 认证或发布失败](#github-认证或发布失败)
@@ -38,12 +42,14 @@ export PATH="$HOME/.local/bin:$HOME/.local/share/taffish/bin:$PATH"
 ```
 
 这会立即对当前 shell 及其子进程生效。若要在新终端中保留设置，先按
-[快速开始](quick-start.cn.md)将该行保存到对应的 shell 启动配置文件，再重新打开终端。
+[快速开始](quick-start.cn.md#install)将该行保存到对应的 shell 启动配置文件，再重新打开终端。
 
 检查：
 
 ```sh
-which taf
+command -v taf
+command -v taffish
+command -v taffish-mcp
 taf --version
 taffish --version
 taffish-mcp --version
@@ -74,16 +80,48 @@ sudo taf install --system APP
 
 完整 scope 与权限矩阵见 [TAFFISH 系统管理员指南](system-administration.cn.md)。
 
+<a id="receipt"></a>
+
+## 安装器拒绝替换或 Skill 未更新
+
+安装器提示 `refusing to replace non-TAFFISH command` 时，即使版本号相同，也请先核实文件来源：
+
+1. 对照上述三个路径和原安装范围。默认收据是 `~/.local/share/taffish/install-receipt.toml` 或 `/opt/taffish/install-receipt.toml`。先用 `ls -ld` 确认三个命令与收据是普通文件；发现链接先停下核实。
+2. 核对 `scope`，用 `shasum -a 256` 或 `sha256sum` 计算三个程序的摘要，分别对照 `taf_sha256`、`taffish_sha256`、`taffish_mcp_sha256`。若三者均与同一已验签平台包内清单一致但收据不符，先按[升级准备](quick-start.cn.md#migration)停写，用该匹配包在原范围和路径 `--local --verify gpg` 重装，核对收据后再升级。无法确认来源时请保留原件，不要修改收据或强制覆盖。
+3. 若暂存程序的 `--version` 自检失败，安装器尚未替换原命令和收据。若报错发生在部署 Skill 时，核心可能已安装成功。默认冲突可只告警；显式要求部署时失败会返回非零。检查[受管副本和实际链接](agent-skill.cn.md)，刷新客户端，逐一重连 MCP 并核实模式。
+
+**只读核对示例。** 以下使用默认个人路径。系统安装请先把 `bin_dir` 改为 `/usr/local/bin`，把 `receipt` 改为 `/opt/taffish/install-receipt.toml`。自定义安装使用原路径。
+
+```sh
+bin_dir="$HOME/.local/bin"
+receipt="$HOME/.local/share/taffish/install-receipt.toml"
+ls -ld "$bin_dir/taf" "$bin_dir/taffish" "$bin_dir/taffish-mcp" "$receipt"
+```
+
+仅当四行均以 `-` 开头，表明四个文件都存在且是普通文件时，才在同一终端继续。将三个输出摘要按命令名与收据逐一对照。
+
+```sh
+grep -E '^(scope|version|taf_sha256|taffish_sha256|taffish_mcp_sha256) = ' "$receipt"
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256sum "$bin_dir/taf" "$bin_dir/taffish" "$bin_dir/taffish-mcp"
+else
+  shasum -a 256 "$bin_dir/taf" "$bin_dir/taffish" "$bin_dir/taffish-mcp"
+fi
+```
+
+<a id="linux-runtime"></a>
+
+## Linux 上能显示版本却不能查询
+
+0.13.0 的 x86-64 Linux 包内置 Han Lisp 0.5.1 的进程启动模块，不用另装 C 编译器。除 glibc 2.17+ 外，获取安全随机字节需要 `getrandom`；受监督或后台进程还需要支持文件封印的 `memfd_create`、可访问的 `/proc/self/fd` 和加载内嵌模块的权限。内核版本号不足以判断这些能力。
+
+用实际账户做一次所需查询或调用预览。含中文路径请使用 UTF-8 环境并核对 `taf config path --user`。在精简镜像中，若 `mktemp` 链接到 BusyBox 导致 `taf run` 创建临时目录失败，可改用独立的 GNU Coreutils 命令。
+
 ## macOS 上 `taffish` 找不到运行库
 
-官方 0.12.0 Apple Silicon 二进制仅链接 macOS 系统库，不需要 Homebrew
-`zstd` 或额外的 Lisp 安装；最低系统仍是 macOS 15。若自认为已使用 0.12.0 的命令
-仍报缺少 `libzstd`，检查 `which taf`、`which taffish`、`which taffish-mcp`：
-shell 可能仍选中了旧命令或自行构建的程序。
+0.12.0 和 0.13.0 的 Apple Silicon 程序仅链接 macOS 系统库，最低版本为 macOS 15。若提示找不到 `libzstd`，先用 `command -v` 核实是否选中了旧命令或自建程序。
 
-已发布的 0.11.0 Apple Silicon 二进制确实依赖 Homebrew `zstd`。升级到 0.12.0 时，
-请保留它直到升级完成，因为安装器替换前需要运行旧程序来识别身份。对 0.11.0 的
-`libzstd` 缺失错误，可运行：
+已发布的 0.11.0 Apple Silicon 程序依赖 Homebrew `zstd`。升级完成前请保留它；缺少旧收据时安装器可能需要运行原命令来识别身份。仅针对 0.11.0 可运行：
 
 ```sh
 brew install zstd
@@ -97,14 +135,11 @@ taffish-mcp --version
 taf doctor
 ```
 
-安装该库不代表更早的 macOS 受支持。0.12.0 的本地安装、平台归档和 Gitee macOS
-分片下载见[快速开始](quick-start.cn.md#本地与离线安装)。自行构建的程序可能有不同
-运行库依赖，见[源码构建指南](https://github.com/taffish/taffish/blob/v0.12.0/docs/dev/zh-CN/build-from-source.md)。
+安装这个库不代表支持更早的 macOS。如果浏览器下载的包验签通过却提示 `candidate smoke test failed: taf --version`，请检查系统拦截提示。单凭该错误无法断定原因；GPG 也不等于 Apple 代码签名或公证。遵循站点策略，按[终端或离线步骤](quick-start.cn.md#install)准备同版文件。
 
 ## `taf update` 失败
 
-`taf update` 会下载静态 TAFFISH index。失败通常是网络问题，或 GitHub raw
-content 访问不稳定。
+主索引失败时 `taf update` 退出 1，保留旧索引。若只是可选参数库清单核验失败，CLI 会告警，主索引更新成功仍退出 0。先核对报错对象、站点和范围，再检查网络。
 
 可以尝试：
 
@@ -113,7 +148,7 @@ taf update
 taf update --url INDEX_URL
 ```
 
-如果使用 TAFFISH `0.2.0` 或更新版本，需要持久使用镜像源，可以查看并初始化运行时配置：
+需长期切换到镜像时，先检查并备份配置；`--force` 会替换已有配置：
 
 ```sh
 taf config --user
@@ -132,8 +167,23 @@ canonical GitHub 仓库 URL 重写为配置的镜像地址。如果使用内部 
 需要能访问这个镜像来源。
 
 在线安装最后运行 `taf update` 失败时可能会给出 warning，但不会回滚已经安装的二进制。
-0.12.0 安装器的 `--local` 模式会主动跳过该更新。本地安装后索引缺失或较旧，
+安装器的 `--local` 模式会主动跳过该更新。本地安装后索引缺失或较旧，
 不代表程序安装失败；允许联网后，在所需 scope 主动刷新索引即可。
+
+<a id="app-help"></a>
+
+## App 能运行但没有参数资料
+
+安装成功不保证有说明。先用同一范围的 `taf update` 刷新索引。以已安装的 AGAT 为例，依次看索引推荐、本地启用资料、两者差异和更新预览：
+
+```sh
+taf info agat 1.7.0-r1 --json
+taf which agat 1.7.0-r1 --json
+taf outdated --json
+taf upgrade --interfaces agat 1.7.0-r1
+```
+
+系统安装每一步都加 `--system`。索引明确没有推荐时，不要靠重装补资料。若提示来源或摘要有误，请保留原件并核对索引来源。普通重复安装不会刷新资料；核对计划后才给最后一条加 `--yes`。详见[参数资料指南](app-interfaces.cn.md)。
 
 ## `taf install` 找不到 app
 
@@ -153,7 +203,9 @@ taf list --online
 如果某个仓库刚发布，需要等待 `taffish-index` 自动化运行；如果你是 index
 维护者，也可以手动触发 index 自动化。
 
-可接受的安装形式：
+先用 `taf info augustus` 查看默认推荐。若没有推荐，用 `taf list --online --json` 查看该包的 `versions`，从中选择完整 ID。仅写上游版本时按原文精确匹配，不支持范围或模糊匹配。
+
+下列命令会实际安装，前两种写法需要默认推荐，后两种固定同一版本。任选一条，先在 `install` 后加 `--dry-run` 预览，确认后再执行。若 `taf list` 已列出所选版本，请跳过预览和安装：普通安装即使加了 `--dry-run` 也会拒绝已有版本。
 
 ```sh
 taf install augustus
@@ -164,7 +216,11 @@ taf install taf-augustus-v3.5.0-r1
 
 ## 诊断或修复已有安装
 
-TAFFISH 0.11.0 中，先在**当时安装的 scope** 检查：
+先确认是哪个账号、范围和完整版本。例如，`taf which --user --json fastqc 0.12.1-r1` 查询当前账号。若命令失败，请看标准错误，不能假定有 JSON 输出。英文提示 `app version is not installed` 只说明该范围内未安装指定版本。
+
+在 [MCP](taffish-mcp.cn.md) 中，`unavailable/not-installed` 表示本次查询的版本未安装。`unavailable/inspection-failed` 表示未能完成检查，先核对目录权限和收据，再决定是否修复。
+
+先在**原安装范围**检查：
 
 ```sh
 taf doctor index --user
@@ -185,7 +241,7 @@ taf install --all-installed --repair --user
 
 点名精确版本时，**去掉 `--dry-run` 即执行**。两个批量命令则默认预览，加 `--yes`
 才执行：`--all` 只选择已安装的 index 推荐版本；`--all-installed` 包括已安装的历史
-版本。均不补装缺失版本或依赖、不升级、不清理，已验证目标跳过。任一受阻目标都会阻止
+版本。均不补装缺失版本或依赖、不升级、不清理，已验证的 App 本体跳过重建，但仍可补齐或更新参数资料。任一受阻目标都会阻止
 整批开始写入；私有或未知来源、自定义命令入口和不安全路径不覆盖。重建需要身份匹配且
 commit 已固定。修复不能与 `--force`、`--from` 或 `--prune-old` 组合。
 操作中断时请保留日志和备份以供恢复检查，不要删除它们来强制重跑；
@@ -204,12 +260,13 @@ gh auth status
 核对 `taffish.toml` 的 `[repository].url` 指向目标仓库，并确认当前账号有权访问。
 认证失败不等于仓库不存在。
 
+- **检查项目**：即使只预演或只发布标签，也需要与完整包装版本匹配的英文 `help-v1` 文件 `docs/interface.cwl`，且状态为 `ready`。嵌套项目的独立 Git 工作树应以 `taffish.toml` 所在目录为根。
 - **首次发布前**：先选好[发布渠道](app-developer-guide.cn.md#发布)，用 `--dry-run` 预览拟采用的选项。
   如果 Git 需要在终端询问凭据，可加 `--prompt`。只有确认仓库不存在、而且打算创建公开仓库时，
   才加 `--create-repo --public`。不要用 `--yes` 测试登录。
 - **如果 `release.md` 被拒绝**：使用 `--release` 时，首行用作发布提交的摘要，全文用作 GitHub Release 说明。
   从 0.8.1 起，首行不能是默认占位符 `TODO` 或 `TODO: release summary`；正常摘要中可以出现 `todo`。
-- **如果发布中断**：先在 GitHub 核对哪些提交、tag 或 Release 已存在。在 0.11.0 中，
+- **如果发布中断**：先在 GitHub 核对哪些提交、tag 或 Release 已存在。
   应保持仓库、渠道、选项和 `release.md` 不变，再重试原命令；已匹配的步骤会跳过。
   如果提交、tag 或 Release 有冲突，请停止，不要靠覆盖来强行重试。
 
@@ -233,7 +290,7 @@ podman pull ghcr.io/taffish/APP:VERSION-rRELEASE
 
 ## Docker permission denied
 
-Linux 上把用户加入 `docker` 组：
+先确认当前使用的是预期的 Docker 服务。仅当站点管理员允许访问该服务时，才在 Linux 上为当前用户添加 `docker` 组权限：
 
 ```sh
 sudo usermod -aG docker "$USER"
@@ -350,41 +407,22 @@ sudo apt-get install -y fuse2fs gocryptfs
 
 ## Apptainer 提示 `no writable apptainer image directory found`
 
-这个问题通常发生在共享机器上：app 通过 `taf install --system` 做了系统级安装，
-但它对应的 Apptainer SIF 镜像还没有缓存到当前用户可写的目录中。
-
-系统级安装会让 app launcher 对用户可见，但不会在安装阶段自动拉取所有
-Apptainer SIF 镜像。首次运行时，TAFFISH 会查找：
+`taf install --system` 安装共享启动器，不预先拉取 Apptainer 镜像。运行时，TAFFISH 默认按以下顺序查找同名 SIF 文件：
 
 ```text
 ${TAFFISH_SYSTEM_HOME:-/opt/taffish}/images/sif
 ${TAFFISH_USER_HOME:-$HOME/.local/share/taffish}/images/sif
 ```
 
-如果没有找到已有 SIF，至少需要其中一个目录可写，TAFFISH 才能拉取或创建镜像。
+命中已有文件即可使用，目录无需可写。两处都没找到时，TAFFISH 才按相同顺序选择可写目录，或在已有且可写的父目录下创建 `sif` 目录。没有可用的写入位置时就会报这个错误。
 
-常见策略：
+先用实际运行 App 的普通账户补建个人目录，再重试原命令：
 
 ```sh
-# 每个用户使用自己的缓存，通常最稳妥。
 taf doctor --init --user
 ```
 
-```sh
-# 管理员预先把 SIF 缓存到系统 TAFFISH home。
-sudo taf-APP-vVERSION-rRELEASE -- --help
-```
-
-```sh
-# 给可信本地用户共享一个可写系统缓存。
-sudo mkdir -p /opt/taffish/images/sif
-sudo chmod 1777 /opt/taffish/images/sif
-```
-
-0.11.0 系统安装器提供 `--shared-sif-cache` 来显式选择这种共享策略，不会默认把已有
-缓存改成所有用户可写。`1777` 类似 `/tmp`：本地用户可以创建文件，但不能删除其他用户拥有的文件。只有
-管理员明确允许可信本地用户共享可写 SIF 缓存时才建议这样设置。更严格的共享系统
-应优先使用管理员预缓存或用户级缓存。
+若仍报错，核对该账户的 `TAFFISH_USER_HOME` 和目录权限。不要用 `sudo` 运行 App 来填充缓存：即使传入 `-- --help`，也会执行镜像里的程序。需要共享镜像时，请管理员按[共享系统上的 Apptainer](system-administration.cn.md#共享系统上的-apptainer)准备已核验的 SIF。
 
 ## 构建镜像时 backend 不接受 Apptainer
 
@@ -400,7 +438,7 @@ docker, podman, apptainer
 docker, podman
 ```
 
-所以这样是有效的：
+对于已声明镜像和 Dockerfile 且转发 `--help` 的项目，可以这样操作：
 
 ```sh
 taf build --image --backend docker
@@ -503,10 +541,7 @@ my-tool: executable file not found in $PATH
 augustus: executable file not found in $PATH
 ```
 
-如果镜像本身正确，并且工具确实安装在镜像里，需要检查宿主机当前目录。TAFFISH
-容器标签通常会把当前 workdir 按相同路径 bind mount 进容器，并把该路径设为容器
-工作目录。这让输入输出文件路径更自然，但如果宿主机路径和容器内部关键目录同名，
-就可能遮住镜像里的原始目录。
+如果工具确实安装在正确的镜像里，请检查宿主机当前目录。普通 CLI 默认把用户家目录和当前工作目录挂载到容器内的相同路径，并沿用当前工作目录。挂载会遮住镜像中同一路径下的内容。
 
 高风险宿主机工作目录包括：
 
@@ -531,14 +566,13 @@ cd ~/work/taffish-runs/augustus-test
 taf-augustus -- --help
 ```
 
-原则上，从项目目录、数据目录或临时工作目录运行 TAFFISH app。避免从系统目录运行，
-尤其是这些目录在容器内部也有重要含义时。
+切换到项目、数据或临时目录可以避免遮住系统路径，但不会取消[家目录挂载](security-model.cn.md#容器运行边界)。
 
 ## 镜像存在于一个后端但另一个后端找不到
 
 如果用 Docker 构建镜像，却用 Podman 运行，Podman 可能看不到 Docker 的镜像。
 
-本地开发时使用同一个后端：
+构建和运行时使用同一个后端。如果[复用已有镜像](container-apps.cn.md#本地测试)且未声明 Dockerfile，跳过构建，确认所选后端能访问该镜像：
 
 ```sh
 taf build --image --backend docker

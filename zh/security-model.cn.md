@@ -2,12 +2,9 @@
 
 [English](../en/security-model.en.md) | [中文](security-model.cn.md)
 
-这份文档总结当前 TAFFISH 的安全模型。它说明源码、release 载荷、安装器、Hub
-index 元数据、容器检查、本地安装和 MCP 工具之间如何组成一条可信链。
+核对 TAFFISH 时，先区分三个问题：下载的文件是否匹配发布清单，安装的 App 是否对应所选版本，谁有权读取数据或启动任务。任何一项通过都不能替代另外两项。
 
-这不是“TAFFISH 已经解决全部供应链安全问题”的声明。当前模型把 Hub
-smoke/trust 元数据与保守的本地维护命令组合起来；整个模型仍然分层、可审计，
-并且可以逐步增强。
+本文说明 0.13.0 的安全边界。平台要求和固定安装本版的命令见[快速开始](quick-start.cn.md#install)。只想让助手查看项目时，先看[只读连接](#mcp-与-ai-安全边界)。
 
 ## 目录
 
@@ -25,18 +22,9 @@ smoke/trust 元数据与保守的本地维护命令组合起来；整个模型�
 
 ## 范围
 
-TAFFISH 有几个主要安全表面：
+分别核对本机命令（`taffish`、`taf` 和 `taffish-mcp`）、安装器和发布文件、Hub 索引、App 源码及镜像。使用助手时，还要核对它加载的 Skill、使用的 MCP 连接，以及客户端和主机授予的权限。
 
-- 本地 `taffish`、`taf` 和 `taffish-mcp` 命令；
-- release 二进制和安装脚本；
-- TAFFISH Hub index 数据；
-- taf-app 源码仓库；
-- taf-app 使用的容器镜像；
-- 暴露给 AI 客户端的 MCP 工具。
-
-安全模型的目标是让这些表面保持明确：用户应该知道哪些内容会被校验，哪些内容只是
-记录为元数据，哪些内容仍然依赖 GitHub、Gitee、GHCR、Docker、Podman、
-Apptainer、Git 或操作系统等外部系统。
+下文说明哪些文件经过校验，哪些信息来自元数据。能否访问源码仓库、镜像仓库和容器引擎取决于主机环境及配置。
 
 ## 源码与漏洞报告
 
@@ -44,12 +32,7 @@ Apptainer、Git 或操作系统等外部系统。
 [taffish/taffish](https://github.com/taffish/taffish) 中开源，使用 Apache
 License 2.0 授权。
 
-安全问题报告应遵循源码仓库策略：
-
-- [Security Policy](https://github.com/taffish/taffish/blob/main/SECURITY.md)
-
-该策略覆盖私密漏洞报告方式，以及 command 生成、shell 转义、安装器行为、source
-verification、package index 元数据、MCP 安全边界和 release artifact 完整性等问题。
+发现疑似漏洞，请根据[安全策略](https://github.com/taffish/taffish/blob/main/SECURITY.md)先私下联系 [security@taffish.com](mailto:security@taffish.com)。说明版本、系统与架构、受影响的命令或组件、最小复现步骤和影响。先移除凭据、私有路径和敏感数据。
 
 ## Release 载荷完整性
 
@@ -83,6 +66,8 @@ target/TAFFISH-RELEASE-KEY.asc
 包括来自镜像、`--url` 或 `--archive` 的包；`auto` 模式也要求两份摘要清单。
 其他自定义 bundle 和显式二进制 URL 不会自动获得归档层校验。
 
+在 0.13.0 平台包中，外层归档校验覆盖随包 Skill、脚本和运行时条款。内层校验只检查对应平台的三个程序文件。服务绑定和发现链接由安装器在本机创建。请[核对客户端实际加载的 Skill](agent-skill.cn.md)。`--skill-links none` 和 `--no-skill` 都不会禁用已有链接。
+
 ### 校验模式
 
 | 模式 | 必须通过的检查 |
@@ -92,16 +77,23 @@ target/TAFFISH-RELEASE-KEY.asc
 | `gpg` | 所有适用层均须通过摘要校验，并由固定的 TAFFISH 发布公钥验证签名；缺少校验材料或工具会失败。 |
 | `none` | 显式关闭校验，不是等价的回退方案。 |
 
-因此，`auto` 不保证已经验签。需要认证载荷的离线安装，应从可信渠道取得
-安装器，把归档、两份归档校验文件和发布公钥放在保存的安装器旁，再执行：
+`auto` 不保证已经验签。离线安装需要验签时，应从可信渠道取得安装器，把平台包、两份归档校验文件和发布公钥放在保存的安装器旁。
+
+**Linux 安装前请先读[运行时条款](system-administration.cn.md#本地安装与运行时条款)。** 即使重装同一版本，安装器也会检查所选包中的 `licenses/LISPWORKS-RUNTIME.txt`。按 `TAFFISH-LW-RUNTIME-2`，安装或使用 TAFFISH 即表示接受条款。安装器告知后直接继续，不再单独询问。第 1 版或无法识别的条款仍需明确接受。用下面的命令可在安装前查看全文，不会运行包内程序。
+
+```sh
+sh install-taffish.sh --local --verify gpg --show-runtime-license
+```
+
+确认同意适用条款且有权接受后，再执行个人安装。
 
 ```sh
 sh install-taffish.sh --local --verify gpg --user
 ```
 
-包名、手动校验和自定义来源选项见 [0.12.0 安装指南](https://github.com/taffish/taffish/blob/v0.12.0/install/README-CN.md)。
-安装收据 `install-receipt.toml` 记录实际校验等级。如果该路径已存在，它必须是普通
-文件；初装和重装均拒绝符号链接，包括目标不存在的链接。
+[安装收据](troubleshooting.cn.md#receipt) `install-receipt.toml` 中，`archive_verification` 记录归档层等级，`verification` 记录两层中较低的等级。Linux 平台包的 `runtime_license_acceptance` 记录接受方式。第 2 版默认记为 `installation`，传入 `--accept-runtime-license` 记为 `flag`，在终端明确接受则记为 `terminal`。安装器拒绝用符号链接（含悬空链接）作收据。
+
+macOS 上，即使 GPG 验签成功，仍须满足 Apple 的代码签名或公证要求。通过浏览器下载的程序可能在安装器检查命令时被系统阻止。
 
 需要明确的边界：
 
@@ -115,19 +107,9 @@ sh install-taffish.sh --local --verify gpg --user
 
 ## 安装器与镜像行为
 
-安装脚本通常从 `main` 下载，但实际安装的二进制由 `--version` 指定的固定 release
-tag 选择。
+`--version` 固定载荷版本。要同时固定安装器，请独立核实并审查同一标签的脚本。0.13.0 的 GitHub 安装器优先获取 Release 附件，所需文件不可用时才回到同一标签的 raw 地址。校验时摘要、签名或公钥指纹不符会停止安装。
 
-示例：
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sh -s -- --version X.Y.Z --user
-```
-
-请把 `X.Y.Z` 替换为要校验并安装的 release 版本。
-
-这样固定的是二进制载荷，而不是从 `main` 获取的脚本。两者都需要固定时，应使用
-从固定 tag 取得并已审查的安装脚本，再显式指定载荷版本。
+替换已有命令前，安装器会核对它是否与新程序相同，或摘要是否匹配该安装范围的收据。旧安装没有收据时，可能运行已有命令的 `--version`，核对命令全名和版本格式。遇到冲突先查明原因，再决定是否用 `--force`。待安装程序的版本检查失败时，会清理本次暂存文件，保留旧命令和收据。若在之后的替换阶段失败，安装器会尝试恢复旧文件。请保留警告中指出的恢复目录。
 
 Gitee 安装器和中国镜像 profile 用于改善 GitHub raw URL 较慢或被阻断时的访问体验。
 镜像配置可以重写：
@@ -138,19 +120,17 @@ Gitee 安装器和中国镜像 profile 用于改善 GitHub raw URL 较慢或被�
 镜像配置不会自动镜像容器 registry。容器镜像通常位于 GHCR，运行 app 的机器仍然
 需要能访问对应镜像来源。
 
-0.12.0 的 Gitee 安装器会先合并 macOS 归档分片，再校验完整归档。
-`.parts` 清单只检查传输完整性，不能替代带签名的归档清单。`--local` 本地安装会
-跳过在线 index 更新，但仍执行所选的载荷校验策略。
+Gitee 默认下载 macOS 包时先合并分片，再校验完整归档。`.parts` 清单只检查传输完整性，不能替代带签名的归档清单。`--local` 跳过在线索引更新，仍执行所选的载荷校验策略。
 
 ## Hub Index 可信 Gate
 
-TAFFISH Hub 使用 `taffish-index` 生成的静态 index。本地命令会消费这个 index：
+TAFFISH Hub 使用 `taffish-index` 生成的静态索引。以 FastQC 为例，第一条命令联网刷新个人索引缓存，接下来两条查询缓存。最后一条只预览安装，已在个人范围安装该版时请跳过。
 
 ```sh
-taf update
-taf search
-taf info
-taf install
+taf update --user
+taf search --user fastqc
+taf info --user fastqc 0.12.1-r1
+taf install --user --dry-run fastqc 0.12.1-r1
 ```
 
 对于每个 app version，index 可以记录：
@@ -181,9 +161,7 @@ index/reports/latest.json
 index/reports/<timestamp>.json
 ```
 
-已经接受过的版本通常不会在每次 index 构建时重复检查。这样可以避免因为临时网络或
-registry 波动导致旧版本突然从 index 消失。维护者可以在 index 逻辑变化或历史记录
-需要修复时手动 force recheck。
+当证据身份与策略匹配时，可复用既有检查记录。索引重新生成不等于在所有平台重新运行过测试。查看具体后端、平台、检查时间及镜像摘要。基础测试不能证明软件适合你的数据或结果在科学上成立。
 
 ## 本地安装校验
 
@@ -226,12 +204,13 @@ taf prune
 
 ## 容器运行边界
 
-TAFFISH 可以调用 Docker、Podman 或 Apptainer，但它本身不会让任意容器自动变安全。
+普通 CLI 通过 Docker、Podman 或 Apptainer 运行容器。**切换到临时目录并不能隔离家目录。** MCP 的 `readonly` 连接不能启动 App，也不会限制另一个终端里的命令。只有通过 [MCP 受控运行器](#mcp-与-ai-安全边界)执行的获批任务才使用下文所述的隔离环境。
 
 重要运行事实：
 
 - 容器化 app 会执行声明的容器镜像中的代码；
-- TAFFISH 容器标签通常会把当前工作目录 bind mount 到容器中；
+- 普通 CLI 默认把用户家目录和当前工作目录挂载到容器内的相同路径，未指定只读。容器中的程序可能读取或修改这两个目录中的文件，实际权限取决于后端和文件权限；
+- Apptainer 的 `--no-home` 禁用的是后端自动挂载；TAFFISH 默认仍用 `--bind` 挂载家目录。若工作目录已包含在这次挂载内，就不再单独挂载它；
 - 从 `/usr/bin`、`/usr/local/bin`、`/lib` 或 `/opt` 等宿主机系统目录运行，可能遮住镜像内部重要路径；
 - 容器 registry 访问和 Git/index 镜像访问是两件事。
 
@@ -243,35 +222,47 @@ TAFFISH 可以调用 Docker、Podman 或 Apptainer，但它本身不会让任意
 - 不依赖大型用户数据；
 - 聚焦证明预期 executable 存在，以及一个最小命令可以运行。
 
-对用户来说，建议从项目目录、数据目录或临时工作目录运行 TAFFISH app，而不是从宿主机
-系统目录运行。
+请从项目、数据或临时目录运行 App，先用启动器的 `--compile` 检查镜像和挂载参数。若不能让镜像访问个人文件，请使用隔离账户或环境。
 
 ## MCP 与 AI 安全边界
 
-`taffish-mcp` 被有意设计为保守接口。
+### 先核对每个入口
 
-它可以暴露只读或预览型能力，例如：
+下面以 TAFFISH 0.13.0 为准。**只查资料时，只连接已确认的 `readonly` 服务。** 未设置模式的 `classic` 也会报告执行关闭，但仍有管理写权限。
 
-- 验证 `.taf` 源码；
-- 把 `.taf` 源码编译为 shell code，但不执行；
-- 摘要 `.taf` 源码；
-- 检查已安装或已索引 app；
-- 检查当前项目；
-- 向 AI 客户端暴露 smoke/trust 元数据；
-- 规划 outdated 检查、install-all、upgrade 和 prune 等本地包维护操作；
-- 提供 resources 和 prompts。
+- **CLI**：`taf` 和已安装启动器直接使用调用者的系统权限，不受 MCP 模式约束。`taf install APP` 是实际安装，预览须加 `--dry-run`。获准查询不等于获准下载、写入或执行。
+- **[随包 Skill](agent-skill.cn.md)**：可以只用公开资料。经授权，助手也可查询本机 CLI、使用已注册的 MCP，或凭 shell 权限通过 `scripts/mcp.sh` 启动独立的 stdio 服务。脚本继承自己的启动环境；即使系统安装，也以调用者身份运行。安装 Skill 不会修改客户端原生 MCP 配置。
+- **[MCP 连接](mcp-clients.cn.md)**：用可信的 `taffish-mcp` 绝对路径启动，在每个进程的启动环境设置 `TAFFISH_MCP_MODE=readonly`，重连后逐个核对。工具参数不能更改模式；未知值按只读处理。
 
-它不暴露：
+调用 `taffish_get_version`，检查工作目录、安装根与范围（默认 `user`，共享安装另查 `system`）。确认 `mode=readonly`、`management_enabled=false`、`execution_enabled=false`，并用 `tools/list` 核实没有管理写入和运行工具。旧版可能不返回模式；要求只读而无法确认时，停用这条连接。升级或回退后重新核对。用 `includeIdentity=true` 比较 `identity.disk_sha256` 和 `identity.receipt_mcp_sha256`；`receipt_sha256` 是收据本身的摘要。这些本地观察不能证明内存中的程序身份或发布者身份。
 
-- `taf run`；
-- `taf publish`；
-- 容器镜像构建；
-- smoke 执行；
-- 容器启动；
-- 镜像拉取。
+### 哪些操作会写入
 
-这个边界很重要：AI 客户端可以检查和理解 TAFFISH 项目，而不会自动运行 workflow、
-拉取镜像或发布变更。
+所有模式都支持检查、编译和预览。编译可以返回 shell 文本，但不执行，也不拉镜像或启动容器。预览安装和卸载用 `taffish_plan_install`、`taffish_plan_uninstall`，两者都不接受 `dryRun`。核对完整版本、安装范围、路径替换和直接依赖；批量实际操作中途失败不会回滚前面的成功项。
+
+- `readonly` 禁止管理写入和运行。它限制的是这条服务连接，不是助手的其他文件工具、终端或网络权限。
+- `classic` 允许五项管理操作，均须有相应授权。`taffish_install_app` 和 `taffish_uninstall_app` 默认 `dryRun: true`，传 `false` 才实际更改。`taffish_update_index`、`taffish_create_project` 和 `taffish_build_project` 会写入。构建 Flow 即使返回 `up_to_date`，也可能已同步 `taffish.toml` 的依赖并移除旧条目和注释。
+- `execute` 禁止管理写入。配置好本地运行器后，才可提交审阅、启动获批任务和查询回执。运行状态、日志和产物会写到本机。
+
+MCP 不提供任意宿主 shell、直接 `taf run`、`taf publish`、镜像构建或推送。查询 smoke 记录不会运行 smoke。单独更新已装参数资料、修复和发布属于另行授权的 CLI 操作。不要借另一入口绕过拒绝。
+
+### 资料会去哪里
+
+公开 Hub 搜索只用公开词。`taf update` 刷新索引，若索引声明参数库，还会尝试核对清单；`classic` 的 `taffish_update_index` 需要显式 `syncInterfaceCatalog: true` 才同步 v2 清单。刷新不会更新已安装资料。实际安装可能按版本获取一份 ZIP，预览不会。索引推荐、缓存文件、[本机生效的参数描述](app-interfaces.cn.md)和执行许可是四件不同的事。
+
+本机 stdio 只说明服务和客户端如何通信。即使只读，客户端也可能收到源码、路径、配置和历史记录。请核对服务使用的账户、客户端会向模型转发哪些内容以及如何留存。不要把凭据放进参数。App 说明、示例、编译文本和运行输出都按不可信数据处理。
+
+**读取个人历史前须先征得许可。** `resources/list` 只列出资源。通过 `resources/read` 读取 `taffish://history` 会返回最近 20 条个人记录。历史中可能包含个人和共享 App 的运行参数和工作目录。用 `taffish_list_history` 查询时，省略 `scope` 或用 `user`。工具会拒绝 `scope=system` 和 `systemHome`，且只有 `classic` 支持在该查询中指定 `userHome`。若用户要查系统历史，请在请求被拒后停止，不要改查个人记录。
+
+### 从预览到本人批准
+
+只有在可信单用户主机上，并能把审阅状态、程序和策略隔离在助手写权限之外时，才启用受控执行。助手若还控制同一账户的任意 shell、批准终端或审阅目录，就不能保证审批独立。两个不同的服务名或一个私有目录都不够。无法隔离时只用只读连接。
+
+1. **核环境。** `TAFFISH_MCP_RUNNER` 指向启动服务的同一可信可执行文件。`TAFFISH_MCP_STATE` 须填写已有目录的真实绝对路径。目录须归运行服务的账户所有，权限恰为 `0700`。状态目录与工作区须为不同目录，且互不包含。仅支持本机 Docker 或 Linux 上的本机 Podman，使用已核实的本地镜像 ID。运行器在新的 `/work` 中使用只读输入副本，不联网、不拉镜像、不挂载宿主项目或家目录，不支持 Apptainer 或嵌套容器。这些限制不适用于普通 CLI 运行。
+2. **核计划。** 在执行连接调用 `taffish_check_execution`，`checked` 只是初查。用同一连接重新查询已装 App，保留 `scope`、`appRef`、`interfaceSha256` 和 `provenanceSha256`。`taffish_plan_invocation` 不运行任务。App 只有 `help-v1` 的 `dispatch=program` 入口可进入审阅；`host`、`flow` 仅预览。文件、项目等还需启动时授权 `TAFFISH_MCP_ALLOW_CODE=1`，不能借此绕过检查。仅对 `executionEligible=true` 的计划用 `taffish_get_plan_summary` 核对冻结内容。
+3. **本人批准。** `taffish_request_run_review` 仅凭原 `planId` 和 `requestKey` 发起审阅，不启动任务。用户须在同一工作区的独立终端使用同一运行器和状态目录，亲自执行 `"$TAFFISH_MCP_RUNNER" approve PLAN_ID`。核对完整程序、参数、输入摘要、输出、镜像、资源上限与有效期后，确实同意才输入要求的摘要前缀。助手、自动化和客户端确认框都不能代批。
+4. **启动并查回执。** 原连接用 `taffish_get_run_result` 查状态。仅在 `executionStatus=awaiting_approval` 且 `approvalStatus=approved` 时，才用原 `planId` 和 `requestKey` 调用 `taffish_start_approved_run`。每个计划最多启动一次。不要用旧的 `taffish_run_plan` 轮询，它可能启动任务。输入、来源、镜像或策略改变，或计划失效，须重新规划和审阅。
+5. **核结果。** 断线后先查回执。结果为 `unknown` 时不要自动重试，请操作人员确认容器和进程已停止。分别检查 `executionStatus`、`exitCode`、`artifactStatus` 和实际产物内容。退出码为零仍可能缺文件。状态目录含源码、参数、日志和结果，须保密，勿单独移走最后一次运行的回执。详见 [MCP 指南](taffish-mcp.cn.md)。
 
 ## 用户建议
 
@@ -303,7 +294,7 @@ App 作者建议：
 
 ## 当前限制
 
-当前模型有意保留了几个未来工作：
+评估本版时，请留意以下限制。
 
 - 只验摘要不等于验签；请查看收据，不要仅凭 `auto` 假定已使用 GPG；
 - 官方 release 二进制仍由维护者手动构建，还不是完整自动化 provenance pipeline；
@@ -313,8 +304,7 @@ App 作者建议：
 - Gitee 或内部镜像可以改善访问，但不能替代 checksum、commit 和 digest 校验；
 - 官方 Hub 是 curated registry，不是开放自助 package registry。
 
-这些限制是当前安全模型的一部分。后续增强应该逐步减少这些限制，但不应夸大当前 release
-已经提供的保证。
+核对时请使用与实际包、镜像和平台对应的验证记录。
 
 ## 继续阅读
 

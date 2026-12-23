@@ -1,5 +1,7 @@
 # Official taf-app Curation Guide
 
+[English](taf-app-curation-guide.en.md) | [中文](../zh/taf-app-curation-guide.cn.md)
+
 This guide is for official TAFFISH Hub maintainers who turn a `taf new` project
 into a polished app that can be published, indexed, and used as a template for
 future apps.
@@ -9,8 +11,7 @@ Dockerfile tutorial. It is a curation guide: when you receive an app directory,
 what should you inspect, what should you edit, what should you leave alone, and
 how do you decide whether the app is good enough?
 
-`augustus` is the first formal app in the official Hub and should be treated as
-the current baseline template.
+This guide targets TAFFISH 0.13.0. Treat `augustus` as an early tool example. Start new projects with the matching `taf new`; the initial template is not publishable.
 
 This guide focuses on maintainer judgment and checklists. Exact field semantics
 still live in the [`taffish.toml` Specification](taffish-toml-spec.en.md), and
@@ -26,6 +27,7 @@ container implementation details still live in
 - [`src/main.taf`](#srcmaintaf)
 - [`docker/Dockerfile`](#dockerdockerfile)
 - [`docs/help.md`](#docshelpmd)
+- [`docs/interface.cwl`](#docsinterfacecwl)
 - [`README.md`](#readmemd)
 - [`release.md`](#releasemd)
 - [Smoke Design](#smoke-design)
@@ -62,6 +64,8 @@ taf new my-tool --tool --docker \
   --repo https://github.com/taffish/my-tool
 ```
 
+The example is for a tool with its own image. Use `taf new my-tool --tool` for a tool without an image or `taf new my-flow --flow` for a flow. Choose one scaffold and replace repository and image addresses with authorized targets. For a flow, verify full dependency versions, public parameters and results; skip tool-specific image steps.
+
 Then polish in this order:
 
 1. Read upstream documentation and identify the main command, helper commands,
@@ -71,7 +75,7 @@ Then polish in this order:
    workflows, not only the primary executable.
 3. Design `src/main.taf`, preferably as a thin wrapper.
 4. Polish `taffish.toml`, especially image, upstream, and smoke metadata.
-5. Write `docs/help.md` so `taf-xxx --help` lets users start immediately.
+5. Write terminal help in `docs/help.md` and an English `docs/interface.cwl` matching observations from the same version.
 6. Write `README.md` for installation, usage, container contents, and maintainer
    checks.
 7. Write `release.md` so `taf publish --release` produces accurate release
@@ -92,6 +96,7 @@ src/main.taf
 docker/Dockerfile
 README.md
 docs/help.md
+docs/interface.cwl
 release.md
 ```
 
@@ -120,15 +125,14 @@ Exceptions:
   Stop and report instead of overwriting when references differ or the existing
   workflow is customized, has uncommitted changes, is missing, or is damaged.
 - If the license actually changes, update both `LICENSE` and `taffish.toml`.
-- If `target/` contains build artifacts, do not edit it by hand. Re-run
-  `taf build` or `taf publish`.
+- Regenerate artifacts with `taf build`. Keep verification records; at handoff leave only the regular file `.gitkeep` in `target/`.
 
 ## `taffish.toml`
 
 `taffish.toml` is the core app metadata. Be conservative: use only fields that
 `taf`, Hub, and the index builder explicitly understand.
 
-Recommended shape:
+Suggested structure for a fictional tool. Replace sample metadata before publishing; omit unverified citation fields:
 
 ```toml
 [package]
@@ -184,7 +188,7 @@ Notes:
 - `release` is the TAFFISH packaging release.
 - `[container].image` should match `<version>-r<release>`.
 - `[repository].url` is the TAFFISH app repository, not the upstream repository.
-- `[meta]` is optional, but recommended for public Hub search and display.
+- Include the optional `[meta]` fields for public Hub search and display. Local `taf search` ignores these fields. Use a package or command name to check the local index.
 - `[upstream]` describes the wrapped software, not the TAFFISH app itself.
 - For bioinformatics tools, check upstream docs, the paper page, DOI, or PubMed
   for the canonical citation. Prefer adding `citation` and `doi`; add `pmid`
@@ -192,8 +196,7 @@ Notes:
 - For new releases, write `[meta]` and `[upstream]` here; use index-side
   `metadata-overrides.toml` only for display metadata or upstream attribution
   fields on already published immutable records.
-- `command_mode = true` matters for tool apps because users can run helper
-  commands inside the same app runtime/container.
+- Set `pipe` and `command_mode` to reflect the actual entry. They are declarations, not compiler dispatch switches.
 - Do not add fields that current tools do not understand.
 
 ## `src/main.taf`
@@ -212,9 +215,7 @@ taf-my-tool -- --help
 taf-my-tool -- --input data.txt
 ```
 
-It also gives them automatic command mode. If the first runtime argument is not
-option-like, TAFFISH runs that argv as the command inside the same app
-runtime/container:
+`--` ends wrapper option parsing but does not disable automatic command mode. With `<taf-app:...>`, if the first runtime argument is nonempty after trimming spaces and tabs and does not start with `-`, all arguments are joined with spaces as a command replacing the body. Name the upstream program explicitly for positional inputs or subcommands. Test spaces and special characters; shell text need not preserve argument boundaries.
 
 ```sh
 taf-my-tool my-tool --help
@@ -268,14 +269,9 @@ terminal command manual, not a project overview. A user should be able to learn
 the basic run path, common options, input requirements, key outputs, and simple
 fixed examples from help alone. Longer background, domain rationale, complete
 data-format discussion, and maintenance notes belong in README or central docs.
-For new apps or major documentation rewrites, start from the shared templates in
-`repos/apps/templates/app-docs/` and then trim them to the app.
+Use plain English text. Give a reproducible small example with inputs, options, outputs, overwrite risks, required resources and mounts. Explain backend availability and alternatives.
 
-Illustrative shape:
-
-The templates are the canonical starting point. The outline below shows the
-style of terminal help, not a stricter source of truth than
-`repos/apps/templates/app-docs/`.
+Illustrative structure:
 
 ```text
 taf-my-tool 1.0.0-r1
@@ -284,8 +280,8 @@ One-line description.
 
 Usage:
   taf-my-tool [TAF-APP-OPTION]
-  taf-my-tool [UPSTREAM-ARGS...]
-  taf-my-tool -- [UPSTREAM-ARGS...]
+  taf-my-tool [UPSTREAM-OPTIONS...]
+  taf-my-tool -- [UPSTREAM-OPTIONS...]
   taf-my-tool my-tool [UPSTREAM-ARGS...]
   taf-my-tool <COMMAND> [COMMAND-ARGS...]
 
@@ -293,7 +289,7 @@ TAF app options:
   -h, --help       Show this help text
   -v, --version    Show package and command version
   --compile        Print generated shell code instead of running it
-  --               Pass all following arguments to upstream command
+  --               End wrapper options; command mode still applies
 
 Upstream help:
   taf-my-tool -- --help
@@ -332,6 +328,14 @@ Notes:
   container.
 - List important helper commands available in the container.
 - Do not copy large sections of upstream manuals. Link to upstream docs instead.
+
+## `docs/interface.cwl`
+
+Maintain an English `help-v1` description separately from terminal help for tools and flows. Start with the exercise in the [App Developer Guide](app-developer-guide.en.md), then verify the actual project:
+
+- Check the repository, package, command and full version (here `1.0.0-r1`) under `taffish:app`. Set `taffish:revision` to 1 for the first official description.
+- Compare the entry inventory, defaults, forwarding, common combinations, streams, results and side effects with native help and observed behavior from the same version. Verify a flow's own public interface. Include at least one `basic` scenario per entry and at least one `complete` example per `basic` scenario.
+- `taf check` validates a present description offline. A legacy project without one or a valid `template` can pass; a wrong version or invalid format cannot. Both previews and real publishes, even tag-only, require a valid `ready` description. Declared `partial` coverage is allowed; document the evidence and gaps. Static validation cannot replace example runs or independent review.
 
 ## `README.md`
 
@@ -374,7 +378,7 @@ project / source / documentation / release page
 ## Maintainer Notes
 taf check
 taf compile -- --help
-taf publish --release --dry-run
+taf publish --build --release --dry-run
 docker build --check -f docker/Dockerfile .
 ```
 
@@ -478,7 +482,7 @@ Keep the same app release when:
 - Only the index action is re-run.
 - Only index-side display metadata or upstream attribution fields for an already
   published immutable version are supplemented through `metadata-overrides.toml`.
-- The already published app tag content did not change.
+- Only the external catalog description for the same full version changes. Increment `taffish:revision`; never replace the prior revision or change the published tag.
 
 Increment `release` when:
 
@@ -486,7 +490,7 @@ Increment `release` when:
 - `src/main.taf` changes.
 - `taffish.toml` fields that affect installation, runtime, containers, or smoke
   change.
-- README/help/release changes correspond to a new formal app publication.
+- Shipped README, help or interface files change. Update the interface version; start the first official description of the new full version at revision 1.
 - The same upstream version needs a TAFFISH packaging fix and a new publication.
 
 Increment the upstream version when:
@@ -498,27 +502,48 @@ release refs, source commits, container digests, and smoke/trust records.
 
 ## Pre-Publish Checks
 
-Minimum checks:
+**Review the delivery tree.** For an existing repository, run these commands at the App root:
+
+```sh
+git rev-parse --show-toplevel
+git status --short --untracked-files=all
+git ls-files -- target/ release.md
+git diff --check
+git diff --cached --check
+```
+
+The Git root must be the App directory, not a parent repository. For a new project outside Git, verify the target and authorization to create a repository separately. Review everything a `git add -A` would include, untracked files and ignore rules. The root `.gitignore` must ignore `release.md` and list `/target/*` followed by `!/target/.gitkeep`. Ignore rules do not untrack files. Check that `LICENSE` contains real text and that `docs/interface.cwl` and `target/.gitkeep` will be regular files in the proposed commit.
+
+**Verify the actual build.** These examples use a thin tool. Substitute a versioned command and real small inputs for a flow. Review any dependency changes made by the build.
 
 ```sh
 taf check
-taf compile -- --help
-taf publish --release --dry-run
+taf build
+taf check
+cmp docs/interface.cwl target/.taf-my-tool-v1.0.0-r1/docs/interface.cwl
+target/taf-my-tool-v1.0.0-r1 --version
+target/taf-my-tool-v1.0.0-r1 --help
+target/taf-my-tool-v1.0.0-r1 --compile --help
 ```
 
-Container checks:
+**Test each backend.** This Docker example forwards `--help`. If you [reuse an existing image](container-apps.en.md#local-testing) without declaring a Dockerfile, skip the first two lines and still test both the working project and the built launcher:
 
 ```sh
 docker build --check -f docker/Dockerfile .
-docker build -t ghcr.io/taffish/my-tool:1.0.0-r1 -f docker/Dockerfile .
-docker run --rm ghcr.io/taffish/my-tool:1.0.0-r1 my-tool --help
+taf build --image --backend docker
+taf run --backend docker -- --help
+TAFFISH_CONTAINER_BACKEND=docker target/taf-my-tool-v1.0.0-r1 -- --help
 ```
 
-If you use Podman locally:
+Check every declared platform. Run `[smoke]` commands in fresh offline environments and verify exit codes. Separately test small inputs, outputs, failures and writes to mounted paths through the real wrapper. Test Podman and Apptainer separately; Docker results cannot establish their behavior.
+
+**Preview the intended channel.** For a recommended release:
 
 ```sh
-podman run --rm ghcr.io/taffish/my-tool:1.0.0-r1 my-tool --help
+taf publish --build --release --dry-run
 ```
+
+Add `--pre` for a prerelease or `--no-latest` for a maintenance release. Use `taf publish --dry-run` for a tag-only publish. The preview may contact the remote but does not build, commit or push. Expect `outcome: planned` and `remote: checked`, with no skipped or unavailable required checks. Only for a verified missing first repository, preview with `--create-repo` and accept `remote: missing`, leaving creation to the maintainer. A successful preview is not publication.
 
 Checklist:
 
@@ -526,23 +551,28 @@ Checklist:
 - `[upstream]` records the upstream license and, for scholarly bioinformatics
   tools, verified `citation`, `doi`, and optionally `pmid`.
 - `docs/help.md` exists and matches command, image, and version.
+- For TAFFISH 0.13.0 or later, the release commit includes a valid, `ready` `docs/interface.cwl` for this App and full packaging version. [App publishing guide](app-developer-guide.en.md#publish)
 - `README.md` matches command, image, and version.
-- `release.md` first line is real, concise, and not a default placeholder.
+- For a GitHub Release, `release.md` starts with a concise, accurate summary, not a placeholder.
 - `src/main.taf` image tag matches `[container].image`.
 - The image built by Dockerfile contains all commands declared in smoke.
-- `taf publish --release --dry-run` reports the expected tag and message.
+- The preview reports the intended repository, tag, channel, build option and commit message.
 
 ## Post-Publish Checks
 
 After publishing:
 
-1. Wait for the app repository image build workflow to pass.
-2. Confirm that GHCR can be read by the index workflow.
-3. Run or wait for the `taffish-index` workflow.
-4. Inspect `index/reports/latest.json`.
-5. Confirm the app appears in `index/index.json`,
-   `index/packages/<name>.json`, and command index files.
-6. Locally run `taf update`, `taf info <app>`, and `taf install <app>`.
+1. For images, verify a successful workflow, GHCR visibility and matching platform digests for the published commit.
+2. Wait for `taffish-index` to update. Inspect `index/reports/latest.json`, `index/index.json`, `index/packages/<name>.json` and `index/commands/<command>.json`.
+3. Check the source commit, interface source and revision, image, smoke and trust status for the full version. Do not assume it is the default.
+
+```sh
+taf update
+taf info my-tool 1.0.0-r1
+taf install --dry-run my-tool 1.0.0-r1
+```
+
+After previewing, install in an isolated environment when authorized and invoke `taf-my-tool-v1.0.0-r1`. The index selects a bundled or independent catalog description; see [App interfaces](app-interfaces.en.md).
 
 If indexing fails, first decide whether the cause is:
 
@@ -572,8 +602,7 @@ Do not:
 
 ## Augustus Template Notes
 
-`augustus` is the first formal app in the official Hub and is a good template
-because it follows these principles:
+Early `augustus` packaging illustrates these principles:
 
 - `taffish.toml` stays close to the `taf new` structure and uses only supported
   fields.
@@ -587,5 +616,4 @@ because it follows these principles:
 - `release.md` first line can be used as the publish message, and the full file
   can be used as GitHub Release notes.
 
-New apps should first meet the `augustus` bar before adding more complex
-wrappers, richer tests, or special container behavior.
+Do not copy an old project as a new scaffold. Use the matching `taf new` and supply the English interface description, current workflow and verification evidence.

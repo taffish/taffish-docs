@@ -2,14 +2,9 @@
 
 [English](security-model.en.md) | [中文](../zh/security-model.cn.md)
 
-This document summarizes the current TAFFISH security model. It is a practical
-map of how source code, release artifacts, installers, Hub index metadata,
-container checks, local installation, and MCP tools fit together.
+Check three things separately: whether the download matches the release manifests, whether the installed App matches the chosen release, and who may read data or start a job. No one check answers all three.
 
-This is not a claim that TAFFISH solves all supply-chain security problems.
-The model combines Hub smoke/trust metadata with conservative local
-maintenance commands, remains layered and auditable, and is designed to
-improve over time.
+This guide covers 0.13.0. See [Quick start](quick-start.en.md#install) for platform requirements and installation commands pinned to this release. To let an assistant inspect a project, start with [read-only access](#mcp-and-ai-safety-boundaries).
 
 ## Table Of Contents
 
@@ -27,33 +22,16 @@ improve over time.
 
 ## Scope
 
-TAFFISH has several security surfaces:
+Check the local commands (`taffish`, `taf` and `taffish-mcp`), installer and release files, Hub Index, App sources and images separately. For an assistant, also check the Skill it loads, the MCP connections it uses and the permissions granted by the client and host.
 
-- the local `taffish`, `taf`, and `taffish-mcp` commands;
-- release binaries and installation scripts;
-- TAFFISH Hub index data;
-- taf-app source repositories;
-- container images used by taf-apps;
-- MCP tools exposed to AI clients.
-
-The goal is to keep these surfaces explicit. Users should know what is checked,
-what is only recorded as metadata, and what still depends on external systems
-such as GitHub, Gitee, GHCR, Docker, Podman, Apptainer, Git, or the operating
-system.
+The sections below identify which files are checked and which observations come from metadata. Access to source repositories, registries and container engines depends on the host and its configuration.
 
 ## Source Code And Vulnerability Reports
 
 The local TAFFISH CLI/compiler implementation is open source in
 [taffish/taffish](https://github.com/taffish/taffish) under Apache License 2.0.
 
-Security reports should follow the source repository policy:
-
-- [Security Policy](https://github.com/taffish/taffish/blob/main/SECURITY.md)
-
-That policy covers private vulnerability reporting and the expected scope for
-issues involving command generation, shell escaping, installer behavior,
-source verification, package index metadata, MCP safety boundaries, and release
-artifact integrity.
+Report suspected vulnerabilities privately to [security@taffish.com](mailto:security@taffish.com) following the [security policy](https://github.com/taffish/taffish/blob/main/SECURITY.md). Include the version, OS and architecture, affected command or component, minimal reproduction steps and impact. Remove credentials, private paths and sensitive data first.
 
 ## Release Payload Integrity
 
@@ -92,6 +70,8 @@ standard platform filename, including packages supplied through a mirror,
 Other custom bundles and explicit binary URLs do not automatically receive
 this archive-level protection.
 
+In a 0.13.0 platform package the archive check covers the bundled Skill, its scripts and the runtime notices. The inner manifest checks only the three program files selected for the platform. The installer creates the service binding and discovery links locally. [Verify the Skill copy](agent-skill.en.md) your client loads. Neither `--skill-links none` nor `--no-skill` disables an existing link.
+
 ### Verification modes
 
 | Mode | Required checks |
@@ -101,20 +81,23 @@ this archive-level protection.
 | `gpg` | Checksums and valid signatures from the pinned TAFFISH release key are mandatory for every applicable layer. Missing verification material or tools causes failure. |
 | `none` | Explicitly disables verification; it is not an equivalent fallback. |
 
-`auto` therefore does not guarantee signature verification. For an authenticated
-offline installation, obtain the installer through a trusted channel.
-Place the archive, both archive verification files, and the release key beside
-the saved installer, then use:
+`auto` does not guarantee signature verification. For an offline install with signature checks, obtain the installer through a trusted channel. Keep the platform archive, both archive verification files and the release key beside the saved installer.
+
+**On Linux, read the [runtime terms](system-administration.en.md#local-installation-and-runtime-terms) first.** The installer checks `licenses/LISPWORKS-RUNTIME.txt` in the selected package, including on a same-version reinstall. For `TAFFISH-LW-RUNTIME-2`, installing or using TAFFISH means you accept the terms. The installer shows a notice and continues without prompting. Revision 1 and unrecognized terms require explicit acceptance. You can inspect the terms without running the programs or installing anything.
+
+```sh
+sh install-taffish.sh --local --verify gpg --show-runtime-license
+```
+
+Proceed with the personal install only if you agree and have authority to accept the applicable terms.
 
 ```sh
 sh install-taffish.sh --local --verify gpg --user
 ```
 
-Package names, manual verification, and custom-source options are documented in
-the [0.12.0 installation guide](https://github.com/taffish/taffish/blob/v0.12.0/install/README.md).
-The install receipt, `install-receipt.toml`, records the verification level
-actually achieved. If that path already exists, it must be a regular file:
-both first-time installs and reinstalls reject symlinks, including dangling ones.
+In the [installation receipt](troubleshooting.en.md#receipt) `install-receipt.toml`, `archive_verification` records the archive check and `verification` records the lower level of the two checks. For Linux platform packages, `runtime_license_acceptance` records `installation` by default for revision 2, `flag` for `--accept-runtime-license` or `terminal` for an explicit terminal response. The installer rejects symlinks as receipts, including dangling links.
+
+On macOS, a successful GPG check leaves Apple code signing and notarization requirements unchanged. macOS may still block a browser download when the installer checks the commands.
 
 Important boundaries:
 
@@ -132,19 +115,9 @@ the key fingerprint before trusting it, and verify the payload before installati
 
 ## Installer And Mirror Behavior
 
-The installer script is usually downloaded from `main`, but installed binaries
-are selected from a fixed release tag through `--version`.
+`--version` pins the payload. To pin the installer too, independently verify and inspect the script from the same tag. The 0.13.0 GitHub installer tries Release assets first. It retries GitHub raw on the same tag only when a required file is unavailable. A checksum mismatch, invalid signature or incorrect key fingerprint stops installation.
 
-Example:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sh -s -- --version X.Y.Z --user
-```
-
-Replace `X.Y.Z` with the release version you want to verify and install.
-
-This pins the binary payload, not the script downloaded from `main`. To pin
-both, use the reviewed script from a fixed tag and specify the payload version.
+Before replacement, the installer compares an existing command with the incoming program or the digest recorded for its scope. For a legacy installation without a receipt it can run the existing command with `--version` and check the exact name and version format. Investigate a conflict before using `--force`. If a staged program fails its version check, the installer removes the staged files and leaves the previous commands and receipt intact. If a later replacement fails, it attempts to restore them. Preserve any recovery directory named in a warning.
 
 The Gitee installer and China mirror profile are intended to improve access
 when GitHub raw URLs are slow or blocked. Mirror configuration can rewrite:
@@ -156,22 +129,17 @@ Mirror configuration does not automatically mirror container registries.
 Container images, often hosted on GHCR, must still be reachable by the machine
 that runs the app.
 
-The 0.12.0 Gitee installer reassembles macOS archive parts before
-checking the complete archive. The `.parts` manifest checks transport integrity;
-it does not replace the signed archive manifest. Local installation with
-`--local` skips the online index update but retains the selected payload
-verification policy.
+Default Gitee downloads on macOS reassemble the parts before verifying the complete archive. The `.parts` manifest checks transport integrity; it does not replace the signed archive manifest. `--local` skips the online index update but retains the selected payload verification policy.
 
 ## Hub Index Trust Gate
 
-TAFFISH Hub uses a static index generated by `taffish-index`. The index is the
-machine-readable source consumed by:
+TAFFISH Hub uses a static index generated by `taffish-index`. The first command downloads the index to your personal cache. The next two look up FastQC in that cache. The last command only previews installation. Skip it if you already have this version installed in your user scope.
 
 ```sh
-taf update
-taf search
-taf info
-taf install
+taf update --user
+taf search --user fastqc
+taf info --user fastqc 0.12.1-r1
+taf install --user --dry-run fastqc 0.12.1-r1
 ```
 
 For each app version, the index can record:
@@ -204,10 +172,7 @@ index/reports/latest.json
 index/reports/<timestamp>.json
 ```
 
-Previously accepted versions are normally reused instead of rechecked on every
-index build. This avoids making old, already accepted versions disappear because
-of temporary network or registry failures. Manual force recheck can be used by
-maintainers when index logic changes or a historical record needs repair.
+Existing checks can be reused when evidence identity and policy match. Regenerating the index does not mean retesting every platform. Check the backend, platform, check time and image digest. Smoke tests do not establish suitability for your data or scientific validity.
 
 ## Local Install Verification
 
@@ -255,14 +220,13 @@ See [Troubleshooting](troubleshooting.en.md) before attempting an explicit repai
 
 ## Container Runtime Boundaries
 
-TAFFISH can call Docker, Podman, or Apptainer, but it does not make arbitrary
-containers safe by itself.
+The ordinary CLI runs containers through Docker, Podman or Apptainer. **Changing to a scratch directory does not isolate your home directory.** A `readonly` MCP connection cannot launch apps and does not restrict commands in a separate shell. The isolation described below applies only to approved jobs run by the [controlled MCP runner](#mcp-and-ai-safety-boundaries).
 
 Important runtime facts:
 
 - containerized apps execute code from the declared container image;
-- TAFFISH container tags normally bind-mount the current working directory into
-  the container;
+- by default, the ordinary CLI mounts your home and current working directories at the same paths in the container, without marking them read-only. Programs in the container may read or modify files in both directories, subject to backend and file permissions;
+- Apptainer’s `--no-home` disables its automatic home mount. By default, TAFFISH still mounts your home explicitly with `--bind`. If that mount already covers your working directory, TAFFISH omits the separate bind for it;
 - running from host system directories such as `/usr/bin`, `/usr/local/bin`,
   `/lib`, or `/opt` can hide important paths inside the image;
 - container registry access is separate from Git/index mirror access.
@@ -276,37 +240,47 @@ For app authors, smoke checks should be:
 - focused on proving that the expected executable exists and a minimal command
   can run.
 
-For users, run TAFFISH apps from project, data, or scratch directories rather
-than host system directories.
+Run apps from project, data or scratch directories. Use the launcher’s `--compile` option to inspect the image and mounts first. If the image must not have access to personal files, use an isolated account or environment.
 
 ## MCP And AI Safety Boundaries
 
-`taffish-mcp` is intentionally conservative.
+### Check each connection first
 
-It can expose read-only or preview-oriented capabilities such as:
+These instructions apply to TAFFISH 0.13.0. **For read-only access, connect only to a verified `readonly` service.** The default `classic` service also reports execution as disabled, but permits management writes.
 
-- validating `.taf` source;
-- compiling `.taf` source to shell code without executing it;
-- summarizing `.taf` source;
-- inspecting installed or indexed apps;
-- inspecting the current project;
-- exposing smoke/trust metadata to AI clients;
-- planning local package maintenance operations such as outdated checks,
-  install-all, upgrades, and pruning;
-- providing resources and prompts.
+- **CLI:** `taf` and installed launchers use the caller’s OS permissions, independently of MCP mode. `taf install APP` performs an installation. Add `--dry-run` for a preview. Permission to inspect does not imply permission to download, modify or execute.
+- **[Bundled Skill](agent-skill.en.md):** The assistant can use public documentation alone. With permission it can query the local CLI, use a registered MCP connection or, with shell access, start a separate stdio service through `scripts/mcp.sh`. The script inherits its launch environment and runs as the caller even on a system installation. Skill installation leaves native MCP settings unchanged.
+- **[MCP clients](mcp-clients.en.md):** Launch the trusted absolute path to `taffish-mcp`. Set `TAFFISH_MCP_MODE=readonly` in each process’s launch environment, reconnect and check each connection. Tool arguments cannot switch modes. Unknown mode values fall back to read-only.
 
-It does not expose:
+Call `taffish_get_version`. Check the workspace, installation roots and scope (default `user`; query `system` separately for shared Apps). Confirm `mode=readonly`, `management_enabled=false` and `execution_enabled=false`. Check `tools/list` for the absence of management writes and run tools. Older servers may omit the mode. If read-only access is required and cannot be confirmed, stop using that connection. Recheck after upgrading or rolling back. With `includeIdentity=true`, compare `identity.disk_sha256` with `identity.receipt_mcp_sha256`. The separate `receipt_sha256` hashes the receipt itself. These observations authenticate neither the running process in memory nor the publisher.
 
-- `taf run`;
-- `taf publish`;
-- container image builds;
-- smoke execution;
-- container startup;
-- image pulls.
+### Which operations write
 
-This boundary matters because AI clients can inspect and reason about TAFFISH
-projects without automatically running workflows, pulling images, or publishing
-changes.
+All modes support inspection, compilation and previews. Compilation can return shell text without executing it, pulling images or starting containers. Use `taffish_plan_install` and `taffish_plan_uninstall` for previews. Neither accepts `dryRun`. Check full versions, scope, path replacements and direct dependencies. A failure during an actual batch does not roll back earlier changes.
+
+- `readonly` disables management writes and execution on this connection. It does not constrain the assistant’s other file tools, terminal or network access.
+- `classic` permits five management operations, each requiring appropriate authorization. `taffish_install_app` and `taffish_uninstall_app` default to `dryRun: true` and apply changes only with `false`. `taffish_update_index`, `taffish_create_project` and `taffish_build_project` write locally. Even an `up_to_date` Flow build may have synchronized dependencies in `taffish.toml`, removing stale entries and comments.
+- `execute` disables management writes. Review requests, approved launches and receipt queries require a configured local runner. Run state, logs and artifacts are written locally.
+
+MCP does not expose arbitrary host shell access, direct `taf run`, `taf publish`, or image builds or pushes. Inspecting smoke metadata does not run smoke checks. Updating installed help separately, repairing Apps and publishing require separate CLI authorization. Respect a denial across all entry points.
+
+### Where data goes
+
+Use only public terms for Hub searches. `taf update` refreshes the index and tries to verify the catalog manifest when declared. In `classic`, `taffish_update_index` needs explicit `syncInterfaceCatalog: true` to sync the v2 manifest. Neither refresh changes installed help. Actual installation may fetch a ZIP for the selected release; a preview does not. An index recommendation, cached archive, [active local description](app-interfaces.en.md) and execution permission are distinct.
+
+Local stdio describes the link between server and client only. Even read-only queries can return source, paths, configuration and history. Check which account the server uses and what the client forwards to a model or retains. Keep credentials out of arguments. Treat App descriptions, examples, generated shell and process output as untrusted data.
+
+**Get permission before reading personal history.** `resources/list` only lists resources. Calling `resources/read` on `taffish://history` returns the 20 most recent personal entries. History can include arguments and working directories for both personal and shared Apps. For `taffish_list_history`, omit `scope` or use `user`. The tool rejects `scope=system` and `systemHome`. Only `classic` accepts `userHome` for this query. If the user asks for system history, stop when the request is rejected.
+
+### From preview to personal approval
+
+Enable controlled execution only on a trusted single-user host where the assistant cannot alter review state, trusted programs or policy. If the assistant controls an arbitrary shell under the same account, the approval terminal or the review directory, independent approval cannot be guaranteed. Different service names or a private directory alone are insufficient. Stay in read-only mode if you cannot isolate those privileges.
+
+1. **Check the environment.** `TAFFISH_MCP_RUNNER` must point to the same trusted executable that starts the server. Set `TAFFISH_MCP_STATE` to the canonical absolute path of an existing directory owned by the server account with permissions exactly `0700`. The state directory and workspace must be distinct, and neither may contain the other. Only local Docker or local Linux Podman with a verified local image ID is supported. The runner uses read-only input copies in a fresh `/work`, with no network, image pulls, host project or home mounts, Apptainer or nested containers. These restrictions do not govern ordinary CLI runs.
+2. **Check the plan.** Call `taffish_check_execution` on the execution connection. `checked` is preliminary. Query the installed App again on that connection and preserve `scope`, `appRef`, `interfaceSha256` and `provenanceSha256`. `taffish_plan_invocation` does not run the job. Only `help-v1` App entries with `dispatch=program` can enter review. `host` and `flow` are preview-only. Files, projects and certain other cases additionally require `TAFFISH_MCP_ALLOW_CODE=1` at launch. This cannot override checks. For `executionEligible=true`, inspect the frozen plan with `taffish_get_plan_summary`.
+3. **Approve personally.** `taffish_request_run_review` takes only the original `planId` and `requestKey`. It never starts a task. In an independent terminal in the same workspace, the user personally runs `"$TAFFISH_MCP_RUNNER" approve PLAN_ID` with the same runner and state directory. Check the entire program, arguments, input digests, outputs, image, resource limits and expiry. Type the requested digest prefix only to approve. An assistant, automation or client confirmation dialog cannot approve for you.
+4. **Start and check receipts.** Use `taffish_get_run_result` on the original connection. Only when `executionStatus=awaiting_approval` and `approvalStatus=approved` should the client call `taffish_start_approved_run` with the original `planId` and `requestKey`. Each plan can start at most once. Never poll with legacy `taffish_run_plan`; it can launch work. Replan and repeat review after an input, source, image or policy change, or if the plan becomes invalid.
+5. **Verify results.** After disconnection, query the receipt first. Never automatically retry `unknown` outcomes. Have an operator verify that the container and process stopped. Check `executionStatus`, `exitCode`, `artifactStatus` and actual file contents separately. A zero exit can still leave missing files. Keep the state directory private: it contains source, parameters, logs and results. Never remove the last run’s receipt in isolation. See the [MCP guide](taffish-mcp.en.md).
 
 ## User Recommendations
 
@@ -340,7 +314,7 @@ For app authors:
 
 ## Current Limitations
 
-The current model intentionally leaves some future work open:
+When assessing this release, consider these limits.
 
 - checksum-only verification is not signature verification; check the receipt
   rather than assuming that `auto` used GPG;
@@ -354,8 +328,7 @@ The current model intentionally leaves some future work open:
   checksum, commit, and digest verification;
 - the official Hub is curated, not an open self-service package registry.
 
-These limitations are part of the published model. They should be reduced over
-time without overstating what the current release already guarantees.
+Use the verification records for the exact package, image and platform you intend to run.
 
 ## Where To Read Next
 

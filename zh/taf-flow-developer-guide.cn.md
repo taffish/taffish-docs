@@ -1,8 +1,8 @@
 # TAFFISH Flow 开发者指南
 
-本文是 TAFFISH flow app 的中文开发手册。
+[English](../en/taf-flow-developer-guide.en.md) | [中文](taf-flow-developer-guide.cn.md)
 
-如果你只是想学习 `[[taf: ...]]` 依赖语法，请先读《Flow 与依赖指南》。本文关注的是一个 flow app 应该如何设计、实现、验证和发布。
+本页介绍如何设计、验证和发布官方 Flow。先用[依赖与步骤练习](flow-dependencies.cn.md#基本写法)核对一个子命令，再设计输入、结果、失败处理和可选参数；交付前逐项复核 [Flow Checklist](taf-flow-curation-checklist.cn.md)。以下示例按 Core 0.13.0 编写。官方 Flow 的报告、目录和测试约定不等于编译器自动检查的规则。
 
 ## 1. Flow 是什么
 
@@ -44,44 +44,38 @@ taf-flow 不适合假装自己是完整 workflow engine：
 
 ## 3. 标准目录结构
 
-新 Flow 先由当前 TAFFISH 生成 canonical 骨架：
+在新的工作目录中创建项目。默认项目目录名是 `example-flow`，启动命令才是 `taf-example-flow`。
 
 ```sh
-taf new <name> --flow
+taf new example-flow --flow
 ```
 
-不要从其他项目复制工作树，也不要手写生成器负责的 workflow。生成后的常见维护结构为：
-
 ```text
-taf-example-flow/
+example-flow/
   taffish.toml
-  .github/workflows/build-image.yml  # 当前脚手架为该 app 生成时原样保留
   src/
     main.taf
   docs/
     help.md
+    interface.cwl          # TAFFISH 0.13.0+
   README.md
-  tests/
-    smoke.sh
-    formal.sh              # 需要正式/代表性验证时
-    fixtures/
+  LICENSE
+  .gitignore
+  release.md
   target/
     .gitkeep
-  docker/
-    Dockerfile             # 仅当该 app 自身确实需要容器时
 ```
 
-`taf new <name> --flow` 提供基础 app 结构；使用 `--docker` 时，当前生成器创建
-`docker/Dockerfile` 和 container metadata，并默认同时生成 GitHub Actions workflow；
-`--no-actions` 只抑制 Action。输入/schema、
-step/I/O/dependency/report 合同、失败语义、测试数据和科学验收仍需按具体 Flow 设计。
-维护者工作区可在 fresh scaffold 之后使用 `repos/apps/templates/flow-production/` 的
-post-scaffold overlay；它不替代生成器。
+默认 `pipe` 和 `command_mode` 均为 `false`。只调用子 App 时，由各子 App 选择自己的运行环境。父 Flow 无需为此添加 `--docker`。
 
-`src/main.taf` 是 flow 的主入口。flow 通常不需要 tool app 的自动命令模式，而是提供稳定的领域接口，例如：
+如果父 Flow 需要构建自己的镜像，创建项目时加 `--docker`。它会增加 `docker/Dockerfile`、容器元数据和 `.github/workflows/build-image.yml`。`--no-actions` 仅省去工作流。**主文件仍以 `<taffish>` 起步。** 在实际使用镜像的步骤写上与 `[container].image` 一致的静态容器标签，并替换 `[smoke]` 占位符。只替换占位符，`taf check` 仍会报告主文件没有使用该镜像。
+
+自行添加 `tests/smoke.sh`、`tests/fixtures/` 和按需编写的 `tests/formal.sh`。生成器不提供分析步骤、测试数据或验收依据。`release.md` 是默认忽略的本地发布说明；`target/` 只跟踪 `.gitkeep`。
+
+`[package].main` 指定 Flow 主入口，默认为 `src/main.taf`。通常由 Flow 提供稳定的领域接口。
 
 ```text
-taf-ngs-qc-flow --reads1 R1.fq.gz --reads2 R2.fq.gz --outdir qc-out --threads 4
+taf-ngs-qc-flow-v0.2.0-r1 --sample sample1 --reads1 R1.fq.gz --reads2 R2.fq.gz --outdir qc-out --threads 4
 ```
 
 `docs/help.md` 会被 `taf-xxx --help` 原样输出到终端，必须写成纯文本命令手册风格。不要使用 Markdown 标题、三反引号代码围栏、Markdown 链接或表格。
@@ -178,11 +172,7 @@ standalone HTML 规则应尽量保持一致。这样用户在不同 flow 的报�
 左侧目录、语言切换、外部链接、页脚、配色、间距和卡片组件应来自模板。领域内容可以
 扩展正文模块，但不要临场重写侧栏、导航、语言切换或子报告卡片。验收时应检查目录顺序
 与正文顺序一致、子目录展开不乱跳、子报告打开按钮按内容宽度显示、长路径和表格名在卡片
-内换行、`WARN` 等状态词不被拆成多行。只有在 Hub 源码树中工作的维护者才可以选择运行
-`repos/apps/templates/flow-report/scripts/check-rendered-report.py`，对生成的 HTML 做额外的
-模板外壳 QA；需要检查真实 TAFFISH logo 时可加 `--require-logo-data-uri`。这是可选的
-Hub 维护者检查，不是已安装 Flow 的依赖，也不属于已安装 Flow 的必需报告运行时链。
-它不能替代 renderer-native 验证链、独立 report receipt，或普通浏览器里的视觉和交互抽查。
+内换行、`WARN` 等状态词不被拆成多行。额外的结构检查不能替代渲染器验证、独立报告回执或普通浏览器中的视觉和交互抽查，也不应成为已安装 Flow 的运行依赖。
 
 如果报告中需要提供 MultiQC、FastQC、Qualimap 等工具真实生成的 HTML/QC 子报告，
 推荐把原始 HTML bundle 打包进主报告，而不是重新写一个仿制页面。主报告可以用普通
@@ -214,13 +204,13 @@ flow 可以支持两种输入模型。
 简单模式适合单样本或少量参数：
 
 ```text
-taf-ngs-qc-flow --reads1 sample_R1.fq.gz --reads2 sample_R2.fq.gz --outdir qc-out
+taf-ngs-qc-flow-v0.2.0-r1 --sample sample1 --reads1 sample_R1.fq.gz --reads2 sample_R2.fq.gz --outdir qc-out
 ```
 
 样本表模式适合多样本：
 
 ```text
-taf-rnaseq-expression-flow --samples samples.tsv --genome-index ref/index --gtf genes.gtf --outdir rnaseq-out
+taf-rnaseq-expression-flow-v0.2.0-r1 --samples samples.tsv --index ref-out/03_results/salmon_index --tx2gene ref-out/03_results/tx2gene.tsv --outdir rnaseq-out
 ```
 
 样本表建议使用 TSV，并保持字段稳定。例如 paired-end FASTQ：
@@ -269,22 +259,24 @@ S2	data/S2_R1.fq.gz	data/S2_R2.fq.gz	treatment
 
 flow app 必须显式声明依赖的 taf-tool。不要依赖宿主机上的生信命令。
 
-`taffish.toml` 中应该固定依赖版本：
+`taffish.toml` 中的键是未加引号的命令基础名，值写完整包装版本。下例中的三条调用只是版本探针：
 
 ```toml
 [dependencies]
-"taf-fastqc" = "0.12.1-r1"
-"taf-multiqc" = "1.35-r2"
-"taf-fastp" = "1.4.0-r1"
+taf-fastqc = "0.12.1-r1"
+taf-multiqc = "1.35-r2"
+taf-fastp = "1.4.0-r1"
 ```
 
 `src/main.taf` 中通过 `[[taf: ...]]` 调用依赖：
 
 ```taf
-[[taf: taf-fastqc-v0.12.1-r1 fastqc --version]]
-[[taf: taf-fastp-v1.4.0-r1 fastp --version]]
+[[taf: taf-fastqc-v0.12.1-r1 fastqc --version]] || exit 1
+[[taf: taf-fastp-v1.4.0-r1 fastp --version]] || exit 1
 [[taf: taf-multiqc-v1.35-r2 multiqc --version]]
 ```
+
+`taf check` 会核对调用和声明，不会改写清单。确认主文件的实际调用后，先保存原清单，再用 `taf build` 同步，复查差异并再次运行 `taf check`。即使命令已是最新，构建也可能移除过时依赖及节内注释。多版本和含 `-v` 的示例见[依赖声明](flow-dependencies.cn.md#依赖声明)。
 
 更重要的是，`[[taf: ...]]` 应写在实际执行位置，而不是集中放在文件开头做“声明”。实现 flow 时可以先像写普通 shell 一样写出控制流：
 
@@ -292,9 +284,10 @@ flow app 必须显式声明依赖的 taf-tool。不要依赖宿主机上的生�
 samtools flagstat "$bam" > "$flagstat"
 ```
 
-然后把核心生信命令替换为 taf 调用：
+然后把核心生信命令替换为 taf 调用。这个独立片段还需 `taf-samtools = "1.23.1-r1"`；假定路径变量已经赋值：
 
 ```taf
+export bam
 [[taf: taf-samtools-v1.23.1-r1 samtools flagstat '"$bam"' ]] > "$flagstat"
 ```
 
@@ -334,13 +327,12 @@ flow 可以使用少量 shell 基础工具整理文件和表格，例如 `mkdir`
 
 常用、稳定、会影响资源或结果解释的参数应该作为 flow 顶层领域参数暴露。底层工具的完整
 原生参数面不建议全部提升成顶层 `--extra-*` 选项，而应按真实执行步骤组织成 step-scoped
-`@:` 参数块：
+`@:` 参数块。以下片段只说明参数位置，假定已验证的路径不含空格和 shell 特殊字符，输出目录专用于本次运行：
 
 ```taf
 ARGS
 <!(--/-i)input>
-<(--/-o)outdir>
-  qc
+<!(--/-o)outdir>
 <(--/-t)threads>
   4
 
@@ -348,7 +340,7 @@ ARGS
 
 RUN
 <taffish>
-mkdir -p ::outdir::
+mkdir -p ::outdir:: || exit 1
 [[taf: taf-fastqc-v0.12.1-r1 fastqc --threads ::threads:: --outdir ::outdir:: ::input:: ::(@:)fastqc-step::]]
 ```
 
@@ -403,7 +395,7 @@ provenance。用户实际传入的 step 参数必须写入 `commands.sh` 和 `ru
   一两个具体例子，并链接回本手册和 flow 精修 checklist。
 
 源码或生成的 helper script 中新增、重命名或删除 `::(@:)<step-name>::` 时，必须同步更新
-`docs/help.md` 和 README。隐藏的高级槽位也是用户 API 泄漏，不能只存在于源码里。
+`docs/help.md`、README 和 `docs/interface.cwl`。
 
 ## 9. 数据如何流动
 
@@ -452,10 +444,11 @@ Step 3. 报告汇总
 - 不写入 token、密码等敏感信息。
 - 适合作为审计记录，不要求可以在任意环境完全原样复跑。
 
-`<report-dir>/versions.tsv` 记录依赖版本：
+`<report-dir>/versions.tsv` 记录 Flow 本身和依赖的版本。三列之间用制表符分隔：
 
 ```text
 tool	version	source
+taf-ngs-qc-flow	0.1.0-r1	taffish flow
 taf-fastqc	0.12.1-r1	taffish dependency
 taf-multiqc	1.35-r2	taffish dependency
 ```
@@ -566,12 +559,21 @@ export TAFFISH_CONTAINER_BACKEND="${TAFFISH_CONTAINER_BACKEND:-podman}"
 - smoke 说明：测试数据覆盖了什么，不覆盖什么。
 
 README 可以使用 Markdown；`docs/help.md` 必须保持纯文本手册风格。
-新建 flow app 或大幅重写文档时，优先从
-`repos/apps/templates/app-docs/flow/` 起步，再按具体 flow family 调整。
+
+### 从模板到本版参数描述
+
+1. `taf new` 生成英文 CWL v1.2 的 `help-v1` 模板（UTF-8 JSON）。`taffish:status` 初始是 `template`，`taffish:entryCoverage` 为 `unknown`。先核对本版仓库、包名、命令、完整版本和入口，再填写父 Flow 的输入、至少一个基础用法及完整示例、结果与可能的写入。记录每一项的依据和缺口，不要只改状态。
+2. 对编排入口设置 `taffish:form.entry.dispatch` 为 `flow`。固定调用没有用户可传的参数块时，省略 `slots`。公开步骤块则用 `taffish:form.slots` 记录 `key`、`marker`、适用用法 `uses`、说明 `doc` 和依据 `evidence`。已确认子入口时，用 `target` 指明仓库、包名、完整版本、命令和入口，用 `provided` 标出父流程已提供的子参数。子工具自己的选项和默认值仍归子工具描述。
+3. 无法确定目标时，省略 `target` 和 `provided`，写清已知转交行为，降低受影响维度的覆盖等级，在 `taffish:coverage.gaps` 中为该槽单列 `impact=review` 的缺口，并在缺口的 `slots` 数组列出该槽的 `key`。参数能否如实转交也不确定时，另记绑定缺口。槽位描述不会生成参数；真正的传递由源码决定。
+4. 完成核对后设为 `ready` 并运行 `taf check`。缺少描述或使用有效模板的项目仍可能通过本地检查。`ready` 允许明确的部分覆盖，不证明例子运行成功。[MCP 的步骤预览](flow-dependencies.cn.md#通过-mcp-查看步骤)也不能替代真实启动器的默认路径和参数转交测试。
 
 ## 15. 版本与发布
 
-flow 的 release 应该随行为变化推进。
+使用 TAFFISH 0.13.0 及以上版本发布 Flow 时，待发布提交须包含有效、状态为 `ready` 的 `docs/interface.cwl`，对应 Flow 自身的对外命令和完整包装版本。描述用户交给 Flow 的输入以及 Flow 产生的结果。[App 发布指南](app-developer-guide.cn.md#发布)
+
+发布前先核对 [Flow Checklist](taf-flow-curation-checklist.cn.md) 和 Git 根。若项目放在其他 Git 仓库内，必须先让含 `taffish.toml` 的目录成为独立 Git 工作树根。检查 `git ls-files -- target/` 和 `git status --short --untracked-files=all`；发布的提交步骤会执行 `git add -A`，忽略规则不能移除已跟踪产物。
+
+`taf publish` 默认预览。预览和只发布标签也要求本版 `ready` 描述进入所选提交；只有工作区文件或被忽略的文件不够。使用 `--release` 时另备有效 `release.md`。预览成功只说明计划通过，不代表已发布或已收录。
 
 通常需要推进 release 的情况：
 

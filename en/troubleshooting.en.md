@@ -2,15 +2,19 @@
 
 [English](troubleshooting.en.md) | [中文](../zh/troubleshooting.cn.md)
 
-This page collects common problems for TAFFISH users and app developers. Start
-from the error message, then check the relevant section.
+**For TAFFISH 0.13.0.** Check `taf --version` against the [Core releases](https://github.com/taffish/taffish/releases). If you use 0.12.0, follow the [matching documentation](https://github.com/taffish/taffish-docs/tree/v0.12.0).
+
+Check the command paths, versions and installation scope first. Start with the failing step: installer, index, App or container.
 
 ## Table Of Contents
 
 - [`taf` Or An Installed App Command Is Not Found](#taf-or-an-installed-app-command-is-not-found)
 - [A System Install Looks Empty](#a-system-install-looks-empty)
+- [Installer refuses replacement or Skill did not update](#receipt)
+- [Linux reports the version but queries fail](#linux-runtime)
 - [`taffish` Cannot Find Runtime Libraries On macOS](#taffish-cannot-find-runtime-libraries-on-macos)
 - [`taf update` Fails](#taf-update-fails)
+- [An App runs but has no parameter help](#app-help)
 - [`taf install` Cannot Find An App](#taf-install-cannot-find-an-app)
 - [Diagnose Or Repair An Existing Install](#diagnose-or-repair-an-existing-install)
 - [GitHub Authentication Or Publish Fails](#github-authentication-or-publish-fails)
@@ -40,12 +44,14 @@ export PATH="$HOME/.local/bin:$HOME/.local/share/taffish/bin:$PATH"
 
 This takes effect in the current shell and its child processes. To keep the
 setting in new terminals, first save the line in the appropriate shell startup
-file as described in [Quick Start](quick-start.en.md), then open a new terminal.
+file as described in [Quick Start](quick-start.en.md#install), then open a new terminal.
 
 Check:
 
 ```sh
-which taf
+command -v taf
+command -v taffish
+command -v taffish-mcp
 taf --version
 taffish --version
 taffish-mcp --version
@@ -78,17 +84,49 @@ sudo taf install --system APP
 See [TAFFISH System Administration](system-administration.en.md) for the full
 scope and permissions matrix.
 
+<a id="receipt"></a>
+
+## Installer refuses replacement or Skill did not update
+
+If you see `refusing to replace non-TAFFISH command`, check file identity even if the versions match:
+
+1. Compare the three paths above and the original scope. The default receipt is `~/.local/share/taffish/install-receipt.toml` or `/opt/taffish/install-receipt.toml`. Use `ls -ld` first. The commands and receipt should be regular files. Stop and investigate any symlinks.
+2. Check `scope`. Use `shasum -a 256` or `sha256sum` to compare the executables with `taf_sha256`, `taffish_sha256` and `taffish_mcp_sha256`. If all three match the internal manifest of one signature-verified package but not the receipt, [pause writes first](quick-start.en.md#migration). Reinstall that matching package with `--local --verify gpg` in the original scope and paths. Recheck the receipt before upgrading. If the origin is unknown, keep the files. Do not edit the receipt or force replacement.
+3. If a staged command fails its `--version` check, the installer has not replaced the original commands or receipt. If Skill setup fails, the core may already be installed. A conflict can produce a warning by default or a nonzero exit when explicitly requested. Check the [managed copy and actual links](agent-skill.en.md), refresh the client, reconnect MCP servers and verify each mode.
+
+**Read-only check.** This example uses the default personal paths. For a system install, set `bin_dir` to `/usr/local/bin` and `receipt` to `/opt/taffish/install-receipt.toml`. For a custom install use the original paths.
+
+```sh
+bin_dir="$HOME/.local/bin"
+receipt="$HOME/.local/share/taffish/install-receipt.toml"
+ls -ld "$bin_dir/taf" "$bin_dir/taffish" "$bin_dir/taffish-mcp" "$receipt"
+```
+
+Continue in the same shell only if all four lines begin with `-`, indicating regular files. Match each digest to its command in the receipt.
+
+```sh
+grep -E '^(scope|version|taf_sha256|taffish_sha256|taffish_mcp_sha256) = ' "$receipt"
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256sum "$bin_dir/taf" "$bin_dir/taffish" "$bin_dir/taffish-mcp"
+else
+  shasum -a 256 "$bin_dir/taf" "$bin_dir/taffish" "$bin_dir/taffish-mcp"
+fi
+```
+
+<a id="linux-runtime"></a>
+
+## Linux reports the version but queries fail
+
+The x86-64 Linux package for 0.13.0 includes the Han Lisp 0.5.1 process launcher; no C compiler is needed. In addition to glibc 2.17+, secure random bytes require `getrandom`. Supervised and background processes need `memfd_create` with file sealing, access to `/proc/self/fd` and permission to load the embedded module. Kernel version alone does not establish compatibility.
+
+Try the query or invocation preview under your normal account. For non-ASCII paths, use a UTF-8 locale and check `taf config path --user`. On minimal images, if a BusyBox `mktemp` symlink prevents `taf run` from creating a temporary directory, try standalone GNU Coreutils commands.
+
 ## `taffish` Cannot Find Runtime Libraries On macOS
 
-The official 0.12.0 Apple Silicon binaries link only to macOS
-system libraries: they need neither Homebrew `zstd` nor a separate Lisp
-installation. The minimum is still macOS 15. If a purported 0.12.0 command
-reports a missing `libzstd`, check `which taf`, `which taffish` and
-`which taffish-mcp`: the shell may still select an old or locally built command.
+The Apple Silicon builds for 0.12.0 and 0.13.0 link only to macOS system libraries and require macOS 15 or later. If you see a missing `libzstd`, use `command -v` to check for an older or locally built program.
 
 The published 0.11.0 Apple Silicon binaries do depend on Homebrew `zstd`.
-Keep it installed during an upgrade to 0.12.0, because the installer runs the
-old programs to identify them before replacement. For a 0.11.0 `libzstd` error:
+Keep it until the upgrade finishes. Without a receipt, the installer may need to run the old commands to identify them. For 0.11.0 only, try:
 
 ```sh
 brew install zstd
@@ -102,16 +140,11 @@ taffish-mcp --version
 taf doctor
 ```
 
-Installing that library does not make older macOS versions supported.
-For local 0.12.0 installation, platform archives and Gitee
-macOS split downloads, see [Quick Start](quick-start.en.md#local-and-offline-installation).
-Source builds may have different runtime dependencies; see the
-[source-build guide](https://github.com/taffish/taffish/blob/v0.12.0/docs/dev/en/build-from-source.md).
+Installing this library does not make older macOS versions supported. If a browser download passes verification but reports `candidate smoke test failed: taf --version`, look for a system warning. The message alone is inconclusive. GPG does not establish Apple signing or notarization. Follow site policy and [prepare matching files in the terminal or offline](quick-start.en.md#install).
 
 ## `taf update` Fails
 
-`taf update` downloads the static TAFFISH index. Failures are usually network
-or GitHub raw-content access problems.
+If the main index fails, `taf update` exits 1 and keeps the old index. If only the optional catalog manifest fails verification, the CLI warns and still exits 0 when the main index succeeds. Check which file failed, the site and the scope before investigating the network.
 
 Try:
 
@@ -120,8 +153,7 @@ taf update
 taf update --url INDEX_URL
 ```
 
-For persistent mirror use in TAFFISH `0.2.0` or later, inspect and initialize
-runtime config:
+To switch mirrors persistently, inspect and back up the config first. `--force` replaces existing settings:
 
 ```sh
 taf config --user
@@ -142,10 +174,25 @@ Mirror config does not automatically mirror container registries. If an app
 uses GHCR, the machine running the app still needs access to that image source.
 
 An online install may warn if its final `taf update` fails, but it does not
-roll back the installed binaries. The 0.12.0 installer's `--local`
+roll back the installed binaries. The installer's `--local`
 mode deliberately skips that update. An absent or old index after a local
 install is not evidence that installing the programs failed; refresh it
 explicitly in the intended scope when network access is available.
+
+<a id="app-help"></a>
+
+## An App runs but has no parameter help
+
+A successful install does not guarantee a description. Run `taf update` in the same scope. For example, with AGAT installed, check the index recommendation, active local copy, differences and update preview in order:
+
+```sh
+taf info agat 1.7.0-r1 --json
+taf which agat 1.7.0-r1 --json
+taf outdated --json
+taf upgrade --interfaces agat 1.7.0-r1
+```
+
+For system installations, add `--system` throughout. If the index explicitly recommends no description, reinstalling cannot supply one. If a source or digest fails verification, keep the original and check the index source. Repeating an ordinary install does not refresh help. Add `--yes` to the last command only after review. See [App interfaces](app-interfaces.en.md).
 
 ## `taf install` Cannot Find An App
 
@@ -165,7 +212,9 @@ taf list --online
 If a repository was just published, wait for the `taffish-index` automation to
 run, or run the index automation manually if you maintain the index.
 
-Check accepted install forms:
+Check the default recommendation with `taf info augustus`. If there is none, use `taf list --online --json` and choose a full ID from the package’s `versions`. Upstream versions match exactly, not by range or fuzzy search.
+
+The following commands perform an installation. The first two require a recommendation; the last two pin the same release. Choose one and add `--dry-run` after `install` to review it first. If `taf list` already shows that release, skip both steps: an ordinary install rejects an existing release even with `--dry-run`.
 
 ```sh
 taf install augustus
@@ -176,7 +225,11 @@ taf install taf-augustus-v3.5.0-r1
 
 ## Diagnose Or Repair An Existing Install
 
-With TAFFISH 0.11.0, start by inspecting the **same scope** you installed into:
+Confirm the account, scope and exact release. For example, `taf which --user --json fastqc 0.12.1-r1` checks your personal installation. If the command fails, read stderr before trying to parse JSON. The message `app version is not installed` refers only to that version in the selected scope.
+
+In [MCP](taffish-mcp.en.md), `unavailable/not-installed` means that release is absent in the requested scope. For `unavailable/inspection-failed` the check was incomplete. Verify directory permissions and receipts before deciding whether to repair anything.
+
+Start by inspecting the **same scope** you installed into:
 
 ```sh
 taf doctor index --user
@@ -202,7 +255,7 @@ For the exact target, **removing `--dry-run` applies it**. The two batch forms
 instead default to preview and require `--yes` to apply: `--all` considers only
 already-installed index recommendations; `--all-installed` includes historical
 installed versions. Neither installs missing versions or dependencies, upgrades,
-or prunes. Verified targets are skipped. A blocked target prevents the batch
+or prunes. Verified Apps skip rebuilding but may still get new or updated descriptions. A blocked target prevents the batch
 from starting; private or unknown sources, custom launchers and unsafe paths
 are not overwritten. A rebuild requires matching identity and a pinned commit.
 Repair cannot be combined with `--force`, `--from` or `--prune-old`.
@@ -225,6 +278,7 @@ Confirm that `[repository].url` in `taffish.toml` names the intended repository
 and that your account has access. An authentication error is not evidence that
 the repository is missing.
 
+- **Check the project:** Even previews and tag-only publication require a `ready` English `help-v1` description in `docs/interface.cwl` matching the full packaging version. A nested App needs its own Git working tree rooted at the directory containing `taffish.toml`.
 - **Before the first publish:** Choose the [release channel](app-developer-guide.en.md#publish)
   and preview your intended options with `--dry-run`. Add `--prompt` if Git
   needs to ask for credentials in the terminal. Include `--create-repo --public`
@@ -235,7 +289,7 @@ the repository is missing.
   0.8.1, the first line cannot be the placeholder `TODO` or `TODO: release summary`;
   the word `todo` inside a real summary is accepted.
 - **If publication was interrupted:** Check which commit, tag or Release exists
-  on GitHub. In 0.11.0, retry the original command with the same repository,
+  on GitHub. Retry the original command with the same repository,
   channel, options and `release.md`. Matching steps are skipped. If the commit,
   tag or Release conflicts, stop; do not overwrite it to force a retry.
 
@@ -260,7 +314,7 @@ podman pull ghcr.io/taffish/APP:VERSION-rRELEASE
 
 ## Docker Permission Denied
 
-On Linux, add your user to the `docker` group:
+Check that you are connecting to the intended Docker service. Only if site administrators authorize access to that service, add the current Linux user to the `docker` group:
 
 ```sh
 sudo usermod -aG docker "$USER"
@@ -379,46 +433,22 @@ sudo apt-get install -y fuse2fs gocryptfs
 
 ## Apptainer Says `no writable apptainer image directory found`
 
-This usually happens on a shared machine after an app was installed with
-`taf install --system`, but its Apptainer SIF image has not yet been cached in a
-directory writable by the current user.
-
-System install makes the app launcher visible to users. It does not
-automatically pull every Apptainer SIF image during installation. On first run,
-TAFFISH checks for SIF images in:
+`taf install --system` installs a shared launcher without pulling the Apptainer image. At run time, TAFFISH looks for a matching SIF filename in this order by default:
 
 ```text
 ${TAFFISH_SYSTEM_HOME:-/opt/taffish}/images/sif
 ${TAFFISH_USER_HOME:-$HOME/.local/share/taffish}/images/sif
 ```
 
-If no SIF is found, at least one of those directories must be writable so
-TAFFISH can pull or create the image.
+A cache hit does not require a writable directory. Only if both lookups fail does TAFFISH check the same locations in order for a writable directory or an existing writable parent in which to create the `sif` directory. This error means it found nowhere to write the image.
 
-Common policies:
+As the regular user who runs the app, create any missing personal directories, then retry the original command:
 
 ```sh
-# Per-user cache, usually safest for normal users.
 taf doctor --init --user
 ```
 
-```sh
-# Administrator pre-cache in the system TAFFISH home.
-sudo taf-APP-vVERSION-rRELEASE -- --help
-```
-
-```sh
-# Shared writable system cache for trusted local users.
-sudo mkdir -p /opt/taffish/images/sif
-sudo chmod 1777 /opt/taffish/images/sif
-```
-
-The 0.11.0 system installer offers `--shared-sif-cache` for this explicitly
-chosen policy; it does not make an existing cache world-writable by default.
-Mode `1777` is similar to `/tmp`: local users can create files, but cannot
-delete files owned by other users. Use it only when the administrator
-intentionally allows trusted local users to share a writable SIF cache. On
-stricter shared systems, prefer administrator pre-caching or per-user caches.
+If the error persists, check that account’s `TAFFISH_USER_HOME` and directory permissions. Do not run an app with `sudo` to populate the cache: even `-- --help` runs code from the image. For shared images, ask the administrator to prepare a verified SIF as described in [Apptainer on shared systems](system-administration.en.md#apptainer-on-shared-systems).
 
 ## Build Backend Rejects Apptainer
 
@@ -434,7 +464,7 @@ But `taf build --image --backend` currently accepts image build backends:
 docker, podman
 ```
 
-So this is valid:
+For a project that declares an image and Dockerfile and forwards `--help`, this works:
 
 ```sh
 taf build --image --backend docker
@@ -544,11 +574,7 @@ or, for a concrete app:
 augustus: executable file not found in $PATH
 ```
 
-If the image is correct and the tool is installed inside the image, check the
-host current directory. TAFFISH container tags normally bind-mount the current
-workdir into the same path inside the container and set that path as the
-container workdir. This is useful for input and output files, but it can hide
-important image directories when the host path has the same name.
+If the tool is installed in the correct image, check your host working directory. By default, the ordinary CLI mounts your home and current working directories at the same paths in the container and keeps the current working directory. A mount hides the image contents at that path.
 
 Risky host working directories include:
 
@@ -574,16 +600,14 @@ cd ~/work/taffish-runs/augustus-test
 taf-augustus -- --help
 ```
 
-As a rule, run TAFFISH apps from a project directory, data directory, or scratch
-directory. Avoid running them from system directories that are also meaningful
-inside containers.
+Changing to a project, data or scratch directory avoids hiding system paths, but it does not remove the [home directory mount](security-model.en.md#container-runtime-boundaries).
 
 ## Container Image Exists In One Backend But Not Another
 
 If you build an image with Docker and run with Podman, Podman may not see the
 Docker image.
 
-During local development, use the same backend:
+Use the same backend for building and running. If you [reuse an existing image](container-apps.en.md#local-testing) without a Dockerfile, skip the build and check that the selected backend can access that image:
 
 ```sh
 taf build --image --backend docker

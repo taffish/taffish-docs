@@ -1,8 +1,8 @@
 # TAFFISH Flow Curation Checklist
 
-Use this checklist before publishing or reviewing a taf-flow app.
+[English](taf-flow-curation-checklist.en.md) | [中文](../zh/taf-flow-curation-checklist.cn.md)
 
-It pairs with the TAFFISH Flow Developer Guide. The guide explains how to build a flow; this checklist decides whether the flow is clear, reliable, and publishable.
+Use this with the [Flow developer guide](taf-flow-developer-guide.en.md) and [dependency guide](flow-dependencies.en.md). Confirm the main source, inputs, outputs and actual calls for this release before recording technical and publication decisions. These are official Flow review conventions. Passing `taf check` alone cannot satisfy them all.
 
 ## 0. Basic conclusion
 
@@ -20,9 +20,7 @@ Do not publish while any blocker remains.
 
 ## 1. Identity and scope
 
-- [ ] A new flow started with `taf new <name> --flow`; it did not copy a
-      scientific working tree, hand-write the canonical workflow, or inherit
-      another project's paths, thresholds, or pending states as defaults.
+- [ ] New projects started with `taf new <name> --flow`. Applicable generated workflows are retained. Paths, thresholds and state from another project are not inherited as defaults.
 - [ ] The flow name describes the task, not only a tool.
 - [ ] `taffish.toml` type, version, description, and keywords are accurate.
 - [ ] README explains what problem the flow solves.
@@ -40,8 +38,10 @@ Do not publish while any blocker remains.
 ## 2. Dependencies and reproducibility
 
 - [ ] All core bioinformatics commands come from explicit TAFFISH dependencies.
-- [ ] Dependency versions in `taffish.toml` are exact.
-- [ ] `[[taf: ...]]` calls in `src/main.taf` match `taffish.toml`.
+- [ ] `[dependencies]` uses unquoted base command names and double-quoted full versions. All versions in an array are required. Versions containing `-v` have a unique matching declaration.
+- [ ] Checked actual calls in `[package].main`. After `taf build`, inspected the `taffish.toml` diff for removals and repeated `taf check`. A cache hit does not prove the manifest stayed unchanged.
+- [ ] `[[taf: ...]]` calls in the main file (by default `src/main.taf`) match `taffish.toml`.
+- [ ] Checked the order of pipes and redirections for each step, including input sources, files subject to truncation and log destinations. For `shell=partial` or `streams=null` in an [MCP step summary](flow-dependencies.en.md#inspect-steps-with-mcp), checked the generated shell and actual results.
 - [ ] `[[taf: ...]]` appears at the real call site where the tool is executed,
       not only in an `if false` / dummy block at the top followed by indirect
       execution through `taffish_step_*`, `*_STEP`, `TAF_CMD`, or bare
@@ -54,6 +54,8 @@ Do not publish while any blocker remains.
 - [ ] If the same taf app is called multiple times in one flow, `@:` blocks are
       split by call site; the flow does not use one broad `extra-step` or
       app-level block to control several semantically different steps.
+- [ ] For a child Flow with public tool steps, the parent gives priority to forwarding blocks to their intended steps through mappings such as `@child-tool-step: ::(@:)parent-child-tool-step:: @:`. Parent slot names distinguish steps in different subflows.
+- [ ] Each `::(@:)<step-name>::` expands to nothing by default. The command body contains the Flow's own defaults. The slot adds arguments only when the user supplies `@step-name: ... @:`.
 - [ ] The default path runs without any `@step:` arguments and still produces
       standard results, reports, and provenance; `@:` is an expert extension
       entry point, not a required normal-use parameter.
@@ -172,12 +174,7 @@ Recommended baseline layout:
       to a stale parent; subreport buttons fit their labels; long paths and
       table names wrap inside cards; status words such as `WARN` and `FAIL` do
       not split across lines.
-- [ ] If a maintainer working in the Hub source tree chooses to run
-      `repos/apps/templates/flow-report/scripts/check-rendered-report.py`, its
-      result is additional report-shell QA only. The script is not an installed
-      flow dependency or a required runtime check, and it does not replace the
-      renderer-native validation chain, the independent report receipt, or
-      browser visual/interaction checks.
+- [ ] Supplemental template checks are not runtime dependencies of an installed Flow and do not replace renderer validation, an independent receipt and browser checks.
 - [ ] External file links in the HTML are enhancements only; full matrices,
       PDFs, logs, MultiQC bundles, commands, manifests, and other audit files
       remain in the output directory but are not required for reading the main
@@ -265,11 +262,12 @@ Recommended baseline layout:
 
 ## 10. Documentation
 
-- [ ] New flow docs or major README/help rewrites started from
-      `repos/apps/templates/app-docs/flow/`, unless the README documents a
-      reason to diverge.
+- [ ] The English `help-v1` description in `docs/interface.cwl` covers the parent Flow’s actual entries, inputs, basic uses with complete examples, results, writes and coverage gaps. Checked against behavior, not just a template status change.
+- [ ] Orchestration entries use `dispatch=flow`. Fixed calls without user blocks invent no slots. Exposed slots agree with source, help and README. Target releases, child entries, parent-provided inputs and unresolved issues have been reviewed.
+- [ ] Tested actual calls with and without step arguments. Matching child help or previewing the parent with MCP does not establish forwarding.
 - [ ] README explains task, inputs, outputs, examples, and limits.
 - [ ] `docs/help.md` is plain terminal manual text.
+- [ ] For TAFFISH 0.13.0 or later, the release commit contains a valid, `ready` `docs/interface.cwl` matching this flow and its full packaging version. [App publishing guide](app-developer-guide.en.md#publish)
 - [ ] `docs/help.md` has no Markdown headings, fenced code blocks, Markdown links, or tables.
 - [ ] README has a minimal run example.
 - [ ] README has an output directory example.
@@ -290,8 +288,9 @@ Recommended baseline layout:
 - [ ] `taffish.toml` name, version, release, description, license, homepage, and source fields are accurate.
 - [ ] Keywords cover domain, data type, and main task.
 - [ ] Dependency declarations match README.
-- [ ] Dockerfile has no unrelated large build residue.
-- [ ] Image platform declaration is accurate.
+- [ ] If the parent Flow declares `[container].image`, the step using it has a matching static container tag in the main file. Replaced smoke placeholders, verified image platforms and checked locally built images for leftover build files.
+- [ ] Projects nested inside another repository have their own Git working tree rooted at the directory containing `taffish.toml`. Checked tracked, untracked and ignored files to avoid including unintended files or missing the description when `git add -A` runs.
+- [ ] `LICENSE` is valid. Previewed `taf publish` with the chosen options for a tag or Release. `--release` also has a valid `release.md`. Recorded preview, publication and indexing separately.
 - [ ] Publishing will not overwrite existing Git tags, GitHub Releases, image tags, or Hub index records.
 - [ ] If `taf build`, local wrapper tests, or any validation generated target artifacts, generated wrapper files and `.taf-*` frozen directories under `target/` have been cleaned before publication or handoff, leaving only intended placeholders such as `target/.gitkeep`.
 
@@ -309,6 +308,7 @@ Do not publish if any of these are true:
       exception such as a version probe, dependency anchor, or lightweight
       check.
 - [ ] Dependency versions are not fixed.
+- [ ] For 0.13.0 publication, the selected commit lacks a valid `ready` description for this release or still contains a `template`. Block publication even when `taf check` passes.
 - [ ] Normal execution must download databases, models, or references.
 - [ ] Large databases or reference genomes are embedded in the flow image.
 - [ ] `<report-dir>/commands.sh`, `<report-dir>/versions.tsv`, or

@@ -2,6 +2,8 @@
 
 [English](../en/system-administration.en.md) | [中文](system-administration.cn.md)
 
+**适用版本为 TAFFISH 0.13.0。** 请用 `taf --version` 核对本机版本，并查阅 [Core 发布页](https://github.com/taffish/taffish/releases)。仍在使用 0.12.0 时，请参阅[对应文档](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
+
 这份指南面向在共享工作站、服务器或 HPC 登录节点上安装 TAFFISH 的系统管理员。它覆盖
 system scope、权限、全局 shell 集成、容器后端，以及集中管理 app 与用户个人状态之间的边界。
 
@@ -54,38 +56,33 @@ TAFFISH 支持两个相互独立的状态 scope：
 | 已安装 app 源码与元数据 | `<home>/apps` | `<home>/apps` |
 | Apptainer SIF 缓存 | `<home>/images/sif` | `<home>/images/sif` |
 
-自定义部署可以设置 `TAFFISH_SYSTEM_HOME` 和 `TAFFISH_SYSTEM_BIN_DIR`。管理员与
-普通用户必须持久使用相同值，否则 `taf --system` 与已安装 app launcher 可能解析到不同位置。
+自定义部署可设置 `TAFFISH_SYSTEM_HOME` 和 `TAFFISH_SYSTEM_BIN_DIR`。管理员和普通用户应使用相同的值。用 `taf config path --system` 核对共享配置路径，安装 App 后再用 `taf which --system APP` 核对启动器路径。
 
 ## 系统级安装 TAFFISH
 
-在线安装器提供正式发布的 TAFFISH 0.12.0。已经取得平台包时，使用[下方本地安装方式](#本地安装与运行时条款)。
+按[快速开始](quick-start.cn.md#install)选择 GitHub 或 Gitee。只从 `v0.13.0` 标签下载安装脚本，独立核对来源后，统一保存为 `install-taffish.sh`，供下方命令使用。已有平台包见[本地安装](#本地安装与运行时条款)。升级请先看[迁移检查](quick-start.cn.md#migration)。
 
-GitHub 默认安装器：
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sudo sh -s -- --system
-```
-
-中国/Gitee 安装器：
+在受管目录中预览。`--dry-run` 不下载或写入，也不证明验签成功。
 
 ```sh
-curl -fsSL https://gitee.com/taffish-org/taffish/raw/main/install/install-taffish.gitee.sh | sudo sh -s -- --system
+sh install-taffish.sh --system --version 0.13.0 --verify gpg --dry-run
 ```
+
+确认范围、路径和链接计划后，管理员可运行 `sudo sh install-taffish.sh --system --version 0.13.0 --verify gpg`。Linux 请先阅读下节条款。自定义路径用 `--prefix DIR` 时，核心命令位于 `DIR/bin`，数据位于 `DIR/share/taffish`，后续调用也要设置前述两个系统变量。含中文的路径请用 UTF-8 环境并核对 `taf config path --system`。
 
 对 0.11.0，如果在 Apple 芯片的 Mac 上从 Gitee 下载二进制时遇到 HTTP 403，可按[快速开始](quick-start.cn.md#其他安装方式)使用正式标签归档安装。
 共享安装请以 root 身份运行安装器，把示例的 `--user` 换成 `--system`，保留 `--verify gpg`。
 
-安装器会把三个核心命令写入 `/usr/local/bin`，创建 system home，在需要时初始化系统配置，
-并尝试更新系统 index；`--local` 会跳过这一步联网操作。它会复制 completion 和 Vim 文件，
-但不会修改全局 shell 或编辑器配置。
+按默认路径安装到系统时，安装器把三个核心命令写入 `/usr/local/bin`，创建共享数据目录，复制补全和 Vim 文件，不修改全局 shell 或编辑器配置。GitHub 安装器默认跳过配置初始化，Gitee 安装器默认尝试创建 `china` 配置。已有配置时不会自动覆盖。在线安装会尝试更新系统索引，`--local` 跳过这次联网。
+
+标准路径默认在系统共享目录为[随包 Skill](agent-skill.cn.md)创建链接，不写各用户的个人目录或 MCP 配置。自定义路径默认只安装受管副本。`--skill-links none` 仅本次不新建链接，`--no-skill` 会记住跳过安装或更新的选择；已有链接均保留。请把链接策略用于预览和实际安装两步。
 
 <a id="本地-0120-候选与运行时条款"></a>
 
 ### 本地安装与运行时条款
 
-按[快速开始](quick-start.cn.md#本地与离线安装)准备匹配的 0.12.0 安装器、
-完整平台包和校验文件。两个官方平台包都无需用户另装 Lisp。Linux 需要 `tar` 和 `gzip`；
+按[快速开始](quick-start.cn.md#本地与离线安装)准备匹配的 0.13.0 安装器、
+完整平台包和校验文件。两个官方平台包都无需用户另装 Lisp。[x86-64 Linux](troubleshooting.cn.md#linux-runtime) 需 glibc 2.17+、相应内核能力、`tar` 和 `gzip`；
 Apple Silicon 需要 macOS 15 或更新版本，使用系统 `tar`。macOS 从 0.11.0 升级时，
 请保留旧 Homebrew `zstd` 直到旧命令替换完成。
 
@@ -93,50 +90,54 @@ Apple Silicon 需要 macOS 15 或更新版本，使用系统 `tar`。macOS 从 0
 安装或执行包内程序：
 
 ```sh
-sh install-taffish.sh --local --version 0.12.0 --verify gpg --show-runtime-license
+sh install-taffish.sh --local --version 0.13.0 --verify gpg --show-runtime-license
 ```
 
-Linux 每次安装或升级都要求接受随包的 LispWorks 运行时条款，但用户无需购买或安装
-LispWorks。共享部署应安排使用者阅读和接受条款；只有获得授权时，管理员才可代表他们接受。
-完成阅读后，无人值守安装可使用：
+Linux 用户无需另购或安装 LispWorks。共享部署前，请安排使用者阅读并接受随包条款。管理员只有获得授权后才能代为接受。**先看上面命令输出的 Agreement ID**，同一个 TAFFISH 版本也可能有不同的条款。
+
+| Linux 平台包中的条款 | 安装、重装或升级时的行为 |
+| --- | --- |
+| `TAFFISH-LW-RUNTIME-2`（0.13.0） | 安装器显示告知后继续，不读取终端输入。安装或使用即表示接受。不同意时请勿安装或使用。已有脚本可保留 `--accept-runtime-license`。 |
+| `TAFFISH-LW-RUNTIME-1`（含 0.12.0）或无法识别的条款 | 需要在控制终端输入 `yes`。若没有控制终端，只有在读过条款且有权接受时才可显式传入 `--accept-runtime-license`，否则安装停止。 |
+
+已核实为第 2 版条款且同意后，管理员可用同一组文件进行离线安装。
 
 ```sh
-sudo sh install-taffish.sh --local --version 0.12.0 --system --verify gpg --accept-runtime-license
+sudo sh install-taffish.sh --local --version 0.13.0 --system --verify gpg
 ```
 
-未显式传入接受选项时，Linux 安装会在控制终端询问；无法取得确认或用户拒绝时停止。
-macOS 无需接受运行时条款。两个平台都会把许可文本安装到
-`<TAFFISH_HOME>/share/licenses/`，Linux 安装收据还记录所接受文本的摘要和确认方式。
-完整说明见[运行时条款与安装器详细说明](https://github.com/taffish/taffish/blob/v0.12.0/install/README-CN.md#运行时许可)。
+两个平台均将许可文件安装到 `<TAFFISH_HOME>/share/licenses/`。Linux 安装收据记录条款文件、摘要和 `runtime_license_acceptance`。`installation` 表示随安装接受，`flag` 表示使用了显式选项，`terminal` 表示在终端输入了 `yes`。macOS 可查看 SBCL 声明，无需确认 Linux 运行时条款。
+
+新建共享目录通常为 `0755`，已有目录保留原权限。即使安装成功，也请切换至普通账户，检查能否逐级访问、执行三个命令和读取共享 App 与所需链接。
 
 `--local` 跳过在线索引更新。允许联网后，再主动运行 `sudo taf update --system` 刷新共享索引。
 
 ## 初始化受管安装
 
-安装器通常会自动执行这些步骤。它们也可以用于修复手动安装或未完成的部署：
+检查手动安装或未完成的部署时，先查看共享目录和配置路径。
 
 ```sh
-sudo taf doctor --init --system
-sudo taf config init --system --github
-sudo taf update --system
 taf doctor --system
+taf config path --system
 ```
 
-中国镜像 profile：
+只有缺少共享目录时才用 `sudo taf doctor --init --system` 补建。配置文件不存在且需要显式指定镜像源时，选用 `sudo taf config init --system --github` 或 `sudo taf config init --system --china`。已有配置请跳过初始化。联网后可用 `sudo taf update --system` 刷新索引，再以普通用户运行 `taf doctor --system`。
+
+仅当管理员决定用中国镜像模板替换现有共享配置时，才使用下面的 `--force`。先核对并备份上一步显示的文件。
 
 ```sh
 sudo taf config init --system --china --force
 sudo taf update --system
 ```
 
-安装并检查一个共享 app：
+使用默认路径安装并检查一个共享 App。系统已安装该版本时，跳过安装行。`--system` 选择查询范围，不能改变 shell 的命令查找顺序。若也安装了个人版，请对照 `taf which` 报告的启动器路径，用共享命令和编译器的绝对路径验证。自定义安装请替换下方路径。最后一行由具备容器权限的普通用户运行。若使用 Apptainer，请该用户先执行 `taf doctor --init --user` 准备个人缓存。
 
 ```sh
 taf search --system fastqc
-sudo taf install --system fastqc
+sudo taf install --system fastqc 0.12.1-r1
 taf list --system
-taf which --system taf-fastqc
-taf-fastqc -- --help
+taf which --system fastqc 0.12.1-r1
+TAFFISH=/usr/local/bin/taffish /usr/local/bin/taf-fastqc-v0.12.1-r1 -- --version
 ```
 
 ## 支持 Scope 的命令矩阵
@@ -149,6 +150,7 @@ taf-fastqc -- --help
 | `taf install` | `sudo taf install --system <APP>` | 是，dry-run 除外 |
 | `taf outdated` | `taf outdated --system` | 否 |
 | `taf upgrade` | `sudo taf upgrade --system --yes` | 应用计划时写入 |
+| `taf upgrade --interfaces` | `taf upgrade --interfaces --all-installed --system` | 预览只读，确认后加 `--yes` 写入 |
 | `taf prune` | `sudo taf prune --system --yes` | 应用计划时写入 |
 | `taf uninstall` | `sudo taf uninstall --system <APP>` | 是，dry-run 除外 |
 | `taf list` | `taf list --system` | 否 |
@@ -191,15 +193,18 @@ source rewrite 只改变 app 仓库 clone URL，不会重写容器 registry URL�
 个人 app 和 index：
 
 ```sh
+export PATH="$HOME/.local/share/taffish/bin:/usr/local/bin:$PATH"
+command -v taf
+command -v taffish
+command -v taffish-mcp
+```
+
+三个核心命令都应指向 `/usr/local/bin`，检查无误后再初始化个人环境。不要让 `~/.local/bin` 下的旧核心抢先匹配。
+
+```sh
 taf doctor --init --user
 taf update --user
 taf install --user fastqc
-```
-
-用户必须把两个命令目录都加入 `PATH`：
-
-```sh
-export PATH="$HOME/.local/bin:$HOME/.local/share/taffish/bin:$PATH"
 ```
 
 用户也可以直接运行 `/usr/local/bin` 中集中安装的 app。要检查系统安装元数据，必须使用
@@ -276,43 +281,36 @@ TAFFISH 可以自动选择可用后端，也可以接收显式 backend override�
 
 ## 共享系统上的 Apptainer
 
-系统 app launcher 可以全局可读，但 system SIF 缓存未必可写。管理员应明确选择一种策略：
+共享启动器和共享镜像是两件事。默认先查系统缓存，再查个人缓存；两处都没有同名 SIF 时，才按相同顺序查找写入位置。普通 CLI 还会[挂载调用者的家目录和当前工作目录](security-model.cn.md#容器运行边界)。不要用 `sudo` 运行 App 来预缓存镜像，`-- --help` 也会执行容器代码。
 
-1. 用户级缓存：每个用户运行 `taf doctor --init --user`。
-2. 管理员预缓存：管理员先运行常用的版本化 app 命令，让 SIF 写入 system home。
-3. 共享可写缓存：可信本地用户共用 sticky 目录。
+**个人缓存。** 保持系统缓存仅管理员可写。每个用户运行 `taf doctor --init --user` 补建个人目录。系统未提供的镜像可在首次运行时拉到个人缓存。
 
-0.11.0 系统安装器在 system SIF 目录缺失时默认按管理员管理的 `0755` 创建；已有
-目录默认保留原权限。如果确需可信本地用户共用可写缓存，可在安装时显式指定
-`--shared-sif-cache`，只对 SIF 目录应用 sticky `1777`。`taf doctor --system`
-报告缓存策略，不修改权限。若在默认 system home 手动配置：
+**管理员预缓存。** 以已安装的共享 FastQC 为例，在普通账户下只打印生成的脚本：
 
 ```sh
-sudo mkdir -p /opt/taffish/images/sif
-sudo chmod 1777 /opt/taffish/images/sif
+TAFFISH_CONTAINER_BACKEND=apptainer TAFFISH=/usr/local/bin/taffish /usr/local/bin/taf-fastqc-v0.12.1-r1 --compile --version
 ```
 
-只有在信任本地用户创建缓存文件时才使用 `1777`。它不会让容器内容自动可信，也可能不符合
-更严格的集群策略。
+按脚本中的 `taffish_pull_ref` 和 `taffish_sif_name` 核对镜像来源和预期文件名。用普通账户在私有目录中单独执行 `apptainer pull`，按站点策略核验镜像，再由管理员按预期文件名放入 `${TAFFISH_SYSTEM_HOME:-/opt/taffish}/images/sif`，供用户只读。不要以管理员身份执行生成的脚本。
+
+**共享可写缓存。** 系统安装器默认以 `0755` 新建 SIF 目录，已有目录保留原权限。只有信任所有能写入缓存的用户时，才考虑显式指定 `--shared-sif-cache`。它只把 SIF 目录设为 `1777`。粘滞位不能阻止他人抢先创建同名镜像。用 `taf doctor --system` 查看缓存策略，不会修改权限。
 
 ## 升级 TAFFISH 与 Apps
 
-`taf upgrade` 只升级已安装 taf-app。三个核心二进制应通过相同 scope 重新运行安装器升级：
+**核心和 Skill。** 先按[升级与回退](quick-start.cn.md#migration)协调暂停历史写入，核对用户启动器和安装收据。用站点批准的新版安装器，沿用 `--system`、原路径和 Skill 策略。升级后以普通用户复核路径和实际运行。重新连接 MCP，分别核实身份与模式。
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sudo sh -s -- --system --version X.Y.Z
-```
-
-请把 `X.Y.Z` 替换为站点批准的 release 版本。
-
-推荐的 app 维护顺序：
+**共享 App。** 在同一范围刷新索引，分别预览软件和[参数资料](app-interfaces.cn.md)：
 
 ```sh
 sudo taf update --system
-taf outdated --system
-sudo taf upgrade --system --yes
-sudo taf prune --system --yes
+taf outdated --system --json
+taf upgrade --system
+taf upgrade --interfaces --all-installed --system
 ```
+
+确认后，软件升级用 `sudo taf upgrade --system --yes`，仅更新资料用 `sudo taf upgrade --interfaces --all-installed --system --yes`。要限定单版，请把 `--all-installed` 替换成 `APP VERSION-ID`。
+
+**清理单独决策。** 升级后重新运行 `taf prune --system` 预览，先查 Flow 或作业固定的旧版本。清理不会自动检查这些依赖；确认可删后再用 `sudo taf prune --system --yes`。
 
 `upgrade --prune-old`、`prune` 和 `uninstall` 会删除 TAFFISH app 源码、元数据和 launcher，
 但不会删除 Docker、Podman、Apptainer 或 SIF 镜像缓存。
@@ -325,7 +323,7 @@ index 数据。TAFFISH 当前没有专用核心卸载器。
 移除核心前：
 
 1. 使用 `--system` 列出并按需卸载集中管理的 app。
-2. 保留站点策略要求的配置、日志或缓存。
+2. 保留站点策略要求的配置、日志或缓存。用 `readlink` 逐一核对 Skill 链接，只断开确实指向本次安装的链接。
 3. 移除 `/usr/local/bin/taf`、`/usr/local/bin/taffish` 和
    `/usr/local/bin/taffish-mcp`。
 4. 只有确认没有需要保留的状态后，才移除 `/opt/taffish`。
@@ -335,7 +333,7 @@ index 数据。TAFFISH 当前没有专用核心卸载器。
 
 ## 运维检查清单
 
-- [ ] 普通用户可以运行 `taf --version`。
+- [ ] 普通用户能运行三个核心命令；路径、版本和收据一致，所需的 Skill 链接可读。
 - [ ] `taf doctor --system` 显示预期的 home 和 command bin。
 - [ ] `taf config --system` 显示预期的 index 与镜像策略。
 - [ ] `taf search --system <QUERY>` 可以读取系统 index。

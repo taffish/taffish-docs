@@ -1,8 +1,8 @@
 # TAFFISH Flow Developer Guide
 
-This guide describes how to design, implement, validate, and publish TAFFISH flow apps.
+[English](taf-flow-developer-guide.en.md) | [中文](../zh/taf-flow-developer-guide.cn.md)
 
-If you only need the `[[taf: ...]]` dependency syntax, start with the Flow And Dependencies Guide. This document focuses on engineering conventions for official flow apps.
+This guide covers design, testing and publication of official Flows. Start with the [dependency exercise](flow-dependencies.en.md#basic-form) to inspect a child call. Define the inputs, results, failure handling and optional arguments, then use the [Flow checklist](taf-flow-curation-checklist.en.md). Examples target Core 0.13.0. Official reporting, directory and test conventions go beyond what the compiler enforces.
 
 ## 1. What a flow is
 
@@ -44,47 +44,38 @@ Avoid creating a flow app when:
 
 ## 3. Standard project layout
 
-Create the canonical skeleton with the current TAFFISH generator first:
+Start in a new working directory. The project directory is `example-flow`; the command is `taf-example-flow`.
 
 ```sh
-taf new <name> --flow
+taf new example-flow --flow
 ```
 
-Do not copy another project's working tree or hand-write generator-owned
-workflows. A maintained flow commonly has this structure after scaffolding:
-
 ```text
-taf-example-flow/
+example-flow/
   taffish.toml
-  .github/workflows/build-image.yml  # preserve it when emitted for this app
   src/
     main.taf
   docs/
     help.md
+    interface.cwl          # TAFFISH 0.13.0+
   README.md
-  tests/
-    smoke.sh
-    formal.sh              # when representative or formal validation applies
-    fixtures/
+  LICENSE
+  .gitignore
+  release.md
   target/
     .gitkeep
-  docker/
-    Dockerfile             # only when the app itself needs a container
 ```
 
-`taf new <name> --flow` provides the base app structure. With the current
-generator, `--docker` adds `docker/Dockerfile` and container metadata and also
-generates the GitHub Actions workflow by default; `--no-actions` suppresses
-only the Action. Input/schema,
-step/I/O/dependency/report contracts, failure semantics, test data, and
-scientific acceptance still require flow-specific design. In the maintainer
-workspace, apply `repos/apps/templates/flow-production/` only after the fresh
-scaffold; it does not replace the generator.
+Both `pipe` and `command_mode` default to `false`. When a Flow only calls child apps, each child selects its own runtime. The parent can omit `--docker`.
 
-`src/main.taf` is the flow entrypoint. Flow apps usually expose a stable domain interface instead of tool-app command mode:
+If the parent builds its own image, add `--docker` when creating the project. This adds `docker/Dockerfile`, container metadata and `.github/workflows/build-image.yml`. The `--no-actions` flag omits only the workflow. **The main file still starts with `<taffish>`.** Give the step that uses the image a static container tag matching `[container].image` and replace the `[smoke]` placeholders. If you only replace the placeholders, `taf check` still reports that the main file does not use the image.
+
+Add `tests/smoke.sh`, `tests/fixtures/` and, if needed, `tests/formal.sh` yourself. The generator does not supply analysis steps, test data or acceptance criteria. `release.md` contains local release notes and is ignored by default. Track only `.gitkeep` under `target/`.
+
+`[package].main` names the Flow entry point and defaults to `src/main.taf`. A Flow usually exposes a stable interface for its task.
 
 ```text
-taf-ngs-qc-flow --reads1 R1.fq.gz --reads2 R2.fq.gz --outdir qc-out --threads 4
+taf-ngs-qc-flow-v0.2.0-r1 --sample sample1 --reads1 R1.fq.gz --reads2 R2.fq.gz --outdir qc-out --threads 4
 ```
 
 `docs/help.md` is printed directly by `taf-xxx --help`, so it must be plain terminal manual text. Do not use Markdown headings, fenced code blocks, Markdown links, or tables there.
@@ -199,14 +190,7 @@ reimplement the sidebar, navigation, language switch, or subreport cards.
 Acceptance should confirm that navigation order matches section order,
 subnavigation does not jump back to a stale parent section, subreport buttons
 fit their labels, long paths and table names wrap inside cards, and status
-words such as `WARN` do not split across lines. Only maintainers working in the
-Hub source tree may optionally run
-`repos/apps/templates/flow-report/scripts/check-rendered-report.py` as
-additional report-shell QA; add `--require-logo-data-uri` when checking for the
-real TAFFISH logo. This is optional Hub maintainer QA, not a dependency of an
-installed flow and not part of its required report runtime chain. It cannot
-replace the renderer-native validation chain, the independent report receipt,
-or visual and interaction checks in an ordinary browser.
+words such as `WARN` do not split across lines. Supplementary structural checks cannot replace renderer validation, an independent report receipt, or visual and interaction checks in an ordinary browser. They should not be runtime dependencies of an installed Flow.
 
 If the report needs to provide real HTML/QC subreports generated by tools such
 as MultiQC, FastQC, or Qualimap, prefer embedding the original HTML bundle into
@@ -247,13 +231,13 @@ external artifacts, or linking full raw outputs from the main report.
 Flows may support a simple mode:
 
 ```text
-taf-ngs-qc-flow --reads1 sample_R1.fq.gz --reads2 sample_R2.fq.gz --outdir qc-out
+taf-ngs-qc-flow-v0.2.0-r1 --sample sample1 --reads1 sample_R1.fq.gz --reads2 sample_R2.fq.gz --outdir qc-out
 ```
 
 They may also support a sample-sheet mode:
 
 ```text
-taf-rnaseq-expression-flow --samples samples.tsv --genome-index ref/index --gtf genes.gtf --outdir rnaseq-out
+taf-rnaseq-expression-flow-v0.2.0-r1 --samples samples.tsv --index ref-out/03_results/salmon_index --tx2gene ref-out/03_results/tx2gene.tsv --outdir rnaseq-out
 ```
 
 Sample sheets should be stable TSV files, for example:
@@ -300,22 +284,24 @@ Normal execution should not download critical resources from the network. Online
 
 Flow apps must declare taf-tool dependencies explicitly. Do not depend on bioinformatics commands from the host PATH.
 
-Use exact versions in `taffish.toml`:
+Use unquoted base command names as keys and full package versions as values in `taffish.toml`. The three calls below are version probes only:
 
 ```toml
 [dependencies]
-"taf-fastqc" = "0.12.1-r1"
-"taf-multiqc" = "1.35-r2"
-"taf-fastp" = "1.4.0-r1"
+taf-fastqc = "0.12.1-r1"
+taf-multiqc = "1.35-r2"
+taf-fastp = "1.4.0-r1"
 ```
 
 Call dependencies from `src/main.taf`:
 
 ```taf
-[[taf: taf-fastqc-v0.12.1-r1 fastqc --version]]
-[[taf: taf-fastp-v1.4.0-r1 fastp --version]]
+[[taf: taf-fastqc-v0.12.1-r1 fastqc --version]] || exit 1
+[[taf: taf-fastp-v1.4.0-r1 fastp --version]] || exit 1
 [[taf: taf-multiqc-v1.35-r2 multiqc --version]]
 ```
+
+`taf check` checks existing declarations without editing them. Review the actual calls in the main file, preserve the original manifest, run `taf build` to synchronize, inspect the diff and repeat `taf check`. Building can remove stale entries and comments even if the command is current. See [dependency declarations](flow-dependencies.en.md#dependency-declaration) for multiple versions and versions containing `-v`.
 
 More importantly, put `[[taf: ...]]` at the actual call site. Implement the flow
 as ordinary shell control flow first:
@@ -324,9 +310,10 @@ as ordinary shell control flow first:
 samtools flagstat "$bam" > "$flagstat"
 ```
 
-Then replace the core bioinformatics command with the taf call:
+Then replace the core bioinformatics command with the taf call. This separate fragment also needs `taf-samtools = "1.23.1-r1"` and assumes the paths have been assigned:
 
 ```taf
+export bam
 [[taf: taf-samtools-v1.23.1-r1 samtools flagstat '"$bam"' ]] > "$flagstat"
 ```
 
@@ -356,13 +343,12 @@ Common, stable parameters that affect resources or result interpretation should
 be exposed as top-level flow domain parameters. The full native argument surface
 of low-level tools should not usually be expanded into many top-level
 `--extra-*` options. Instead, group it by real execution step with step-scoped
-`@:` blocks:
+`@:` blocks. This fragment illustrates argument placement only. It assumes validated paths without spaces or shell metacharacters and an output directory dedicated to this run:
 
 ```taf
 ARGS
 <!(--/-i)input>
-<(--/-o)outdir>
-  qc
+<!(--/-o)outdir>
 <(--/-t)threads>
   4
 
@@ -370,7 +356,7 @@ ARGS
 
 RUN
 <taffish>
-mkdir -p ::outdir::
+mkdir -p ::outdir:: || exit 1
 [[taf: taf-fastqc-v0.12.1-r1 fastqc --threads ::threads:: --outdir ::outdir:: ::input:: ::(@:)fastqc-step::]]
 ```
 
@@ -437,8 +423,7 @@ user-facing documents:
   checklist.
 
 When adding, renaming, or removing `::(@:)<step-name>::` in source code or a
-generated helper script, update both `docs/help.md` and README in the same
-change. A hidden advanced slot is still a user-facing API leak.
+generated helper script, update `docs/help.md`, README and `docs/interface.cwl` together.
 
 ## 9. Data flow
 
@@ -482,12 +467,13 @@ Keep command order aligned with flow steps, include actual parameters, omit
 tokens and passwords, and treat it as an audit record rather than a guarantee
 that the text can be replayed unchanged in every environment.
 
-`<report-dir>/versions.tsv` records dependency versions:
+`<report-dir>/versions.tsv` records the Flow and its dependencies. Separate the three columns with tabs:
 
 ```text
-tool\tversion\tsource
-taf-fastqc\t0.12.1-r1\ttaffish dependency
-taf-multiqc\t1.35-r2\ttaffish dependency
+tool	version	source
+taf-ngs-qc-flow	0.1.0-r1	taffish flow
+taf-fastqc	0.12.1-r1	taffish dependency
+taf-multiqc	1.35-r2	taffish dependency
 ```
 
 `run.manifest.json` records structured information about the run:
@@ -591,10 +577,21 @@ Each flow app needs at least:
 - Smoke fixture scope.
 
 README may use Markdown. `docs/help.md` must stay plain terminal manual text.
-For new flow apps or major documentation rewrites, start from
-`repos/apps/templates/app-docs/flow/` and adapt it to the specific flow family.
+
+### From template to release-specific help
+
+1. `taf new` creates an English CWL v1.2 `help-v1` template in UTF-8 JSON. Initially `taffish:status` is `template` and `taffish:entryCoverage` is `unknown`. Verify the repository, package, command, full version and entries. Describe the parent Flow’s inputs, at least one basic use with a complete example, results and possible writes. Record evidence and gaps. Changing the status alone is insufficient.
+2. Set `taffish:form.entry.dispatch` to `flow` for the orchestration entry. Omit `slots` for a fixed call without user-supplied blocks. For exposed blocks, record `key`, `marker`, applicable scenarios (`uses`), `doc` and `evidence` in `taffish:form.slots`. When the child entry is known, identify its repository, package, full version, command and entry in `target`. Mark child inputs already supplied by the parent in `provided`. Child options and defaults belong in the child description.
+3. If the target is unknown, omit `target` and `provided`, document known forwarding behavior, lower coverage for the affected dimension and record a dedicated `impact=review` gap that lists this slot’s `key` in its `slots` array in `taffish:coverage.gaps`. Add a binding gap if faithful forwarding is uncertain. Slot metadata does not generate arguments. The source determines where they go.
+4. After verification, set the status to `ready` and run `taf check`. A missing description or valid template can still pass local checks. `ready` allows declared partial coverage and does not prove examples ran. [MCP step previews](flow-dependencies.en.md#inspect-steps-with-mcp) cannot replace testing the real launcher with and without forwarded arguments.
 
 ## 15. Versioning and publication
+
+When publishing with TAFFISH 0.13.0 or later, include a valid, `ready` `docs/interface.cwl` for the flow’s own wrapper and full packaging version in the release commit. Describe the inputs a user supplies to the flow and the results the flow produces. [App publishing guide](app-developer-guide.en.md#publish)
+
+Before publication, review the [Flow checklist](taf-flow-curation-checklist.en.md) and Git root. Inside another Git repository, the directory containing `taffish.toml` must first become the root of its own Git working tree. Check `git ls-files -- target/` and `git status --short --untracked-files=all`. The commit step uses `git add -A`; ignore rules do not remove previously tracked artifacts.
+
+`taf publish` previews by default. Even a preview or tag-only publication requires the matching `ready` description in the selected commit. An uncommitted file omitted from that commit is insufficient. For `--release`, prepare a valid `release.md` too. A successful preview does not establish publication or indexing.
 
 Advance the release when behavior changes, including:
 

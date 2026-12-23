@@ -1,5 +1,7 @@
 # Containerized App Best Practices
 
+[English](container-apps.en.md) | [中文](../zh/container-apps.cn.md)
+
 Containerized apps are the recommended way to package tools with complex system dependencies, compiled binaries, or bioinformatics runtime environments. In TAFFISH, the app repository owns the Dockerfile and image build workflow. TAFFISH Hub only indexes metadata and releases.
 
 This is the focused container practice guide. Exact field semantics live in the
@@ -44,7 +46,7 @@ Avoid containers when:
 
 ## Project Structure
 
-A containerized tool app usually looks like:
+This excerpt shows a project created with `taf new my-tool --tool --docker`. Projects that reuse an existing image without `--docker` omit the Dockerfile and build workflow shown here.
 
 ```text
 my-tool/
@@ -53,12 +55,15 @@ my-tool/
     main.taf
   docs/
     help.md
+    interface.cwl
   docker/
     Dockerfile
   .github/
     workflows/
       build-image.yml
 ```
+
+`taf new my-tool --tool --docker` creates a `docs/interface.cwl` template. Complete it in English as `help-v1` for the exact entry points and release. See the [developer guide](app-developer-guide.en.md) for readiness and publication checks. Original help, structured descriptions and image smoke checks serve different purposes. Correcting a [description revision](app-interfaces.en.md) alone does not require a new image tag.
 
 ## Image Naming And Tags
 
@@ -83,7 +88,7 @@ Principles:
 
 ## `taffish.toml`
 
-Container metadata:
+For a project that builds its own image, use the container metadata below. To reuse an image, omit `dockerfile` and `build_platforms` but still provide `[smoke]` as described below:
 
 ```toml
 [container]
@@ -95,26 +100,26 @@ build_platforms = "linux/amd64,linux/arm64"
 Rules:
 
 - `image` should match the app version id: `<version>-r<release>`.
-- `dockerfile` is a project-relative path.
-- `build_platforms` is a comma-separated list.
-- Use `linux/amd64` as the baseline platform unless there is a strong reason not to.
-- Add `linux/arm64` only when the upstream tool actually supports it.
+- For an existing image, `taf new my-tool --tool --image ghcr.io/taffish/my-tool:0.1.0-r1` creates a project with an image reference and smoke metadata. Add `--docker` for a Dockerfile and build workflow. If you set `dockerfile`, give a project-relative path to an existing file.
+- With `--docker`, `build_platforms` defaults to `linux/amd64,linux/arm64`. Check upstream support and actual builds for each platform before release. If the tool supports only amd64, set the list to `linux/amd64`. The workflow requires an image for every declared platform.
 - Containerized apps must also provide `[smoke]` metadata before they can pass `taf check` and public Hub indexing.
 
 ## `src/main.taf`
+
+Both examples forward option text using `::*ARGV*::`. With a command name as the first runtime argument, `<taf-app:...>` runs that command and its arguments instead. For spaces or shell characters, [preview the generated script](taf-script-tutorial.en.md) first.
 
 Generic container backend:
 
 ```taf
 <taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --input ::input::
+my-tool ::*ARGV*::
 ```
 
 Explicit backend:
 
 ```taf
 <taf-app:docker:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --input ::input::
+my-tool ::*ARGV*::
 ```
 
 Prefer the generic `container` tag for published apps when the image is portable across supported backends. Use explicit `docker` or `podman` tags when a tool or local development setup depends on one backend.
@@ -170,7 +175,7 @@ At runtime, TAFFISH normally:
 - bind-mounts the current workdir into the same path inside the container;
 - passes common environment variables such as `HOME` and `USER`.
 
-In simplified Docker/Podman form, this looks like:
+For upstream `--help`, a simplified Podman command looks like this (illustrative image):
 
 ```sh
 podman run --rm -i \
@@ -180,7 +185,7 @@ podman run --rm -i \
   -e "HOME=$HOME" \
   -e "USER=$USER" \
   ghcr.io/taffish/my-tool:0.1.0-r1 \
-  my-tool ::*ARGV*::
+  my-tool --help
 ```
 
 This makes local input and output paths work naturally, but it also means that a
@@ -217,63 +222,63 @@ taf-augustus -- --help
 
 ## Dockerfile Advice
 
-Start with a stable base image:
+These lines prepare a build environment. They do not install `my-tool`:
 
 ```dockerfile
 FROM debian:12
-```
 
-Use `--no-install-recommends`:
+ENV DEBIAN_FRONTEND=noninteractive
 
-```dockerfile
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
       build-essential \
-    && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+ENV TAFFISH_ENV=TAFFISH
+ENV TAFFISH_NAME=my-tool
 ```
 
-Recommended practices:
-
-- Pin the upstream version being downloaded.
-- Use a clear working directory.
-- Clean package manager caches.
-- Remove source archives and temporary build files.
-- Prefer `/usr/local/bin` for installed commands.
-- Keep `PATH` changes minimal.
-- Add labels for maintainership and source.
-
-Avoid:
-
-- Running `apt-get upgrade` unless there is a specific reason.
-- Keeping compilers in the final image when they are not needed at runtime.
-- Downloading from a moving branch such as `main` in a release image.
-- Storing large test data in the image.
+- Specify the base image version and working directory. Pin the upstream release URL instead of downloading from a moving branch.
+- Use `--no-install-recommends` and avoid `apt-get upgrade` unless specifically needed.
+- Remove package manager caches, source archives and temporary files. Keep test data and large documentation bundles out of the image.
+- Use image labels to identify the maintainer and source.
 
 ## Multi-Stage Builds
 
-For compiled tools, multi-stage builds usually make the final image much smaller:
+For compiled tools, keep the compiler, source and intermediate files in the build stage. The `example.org` URL is a placeholder. Substitute a real release, verify the download and adjust the paths, build commands and runtime libraries to match.
 
 ```dockerfile
 FROM debian:12 AS build
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
       build-essential \
-    && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
-RUN curl -L -o tool.tar.gz https://example.org/tool-1.0.0.tar.gz \
-    && tar -xzf tool.tar.gz \
-    && cd tool-1.0.0 \
-    && make
+
+RUN curl -fL -o tool.tar.gz https://example.org/tool-1.0.0.tar.gz \
+ && tar -xzf tool.tar.gz \
+ && cd tool-1.0.0 \
+ && make
 
 FROM debian:12
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
       ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+      libgomp1 \
+ && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /build/tool-1.0.0/bin/tool /usr/local/bin/tool
 
@@ -281,50 +286,51 @@ ENV TAFFISH_ENV=TAFFISH
 ENV TAFFISH_NAME=tool
 ```
 
-The compiler, source tree, and intermediate files stay in the build stage.
+Only install runtime dependencies in the final image and copy in the resulting executable. This example assumes `tool` requires `libgomp1`.
 
 ## APT Hygiene
 
-Use one `RUN` layer for update, install, and cleanup:
+Update, install and clean up in the same layer. For example, if both libraries are needed at runtime:
 
 ```dockerfile
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      curl \
-      perl \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgomp1 zlib1g \
+ && rm -rf /var/lib/apt/lists/*
 ```
 
-If the tool requires runtime libraries, install only those in the final stage.
-
-Example:
+Avoid splitting the update and install into separate layers. This can reuse a stale index and leave cached data in an earlier layer even after cleanup:
 
 ```dockerfile
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      libgomp1 \
-      zlib1g \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update
+RUN apt-get install -y libgomp1 zlib1g
 ```
 
 ## Environment Variables
 
-TAFFISH images often set:
+Prefer installing executables in:
+
+```text
+/usr/local/bin
+```
+
+For a custom directory, extend `PATH`:
+
+```dockerfile
+ENV PATH=/opt/my-tool/bin:$PATH
+```
+
+TAFFISH images often set the following variables to identify their origin. The upstream tool does not require them:
 
 ```dockerfile
 ENV TAFFISH_ENV=TAFFISH
 ENV TAFFISH_NAME=my-tool
 ```
 
-For a tool installed under a custom directory:
-
-```dockerfile
-ENV PATH=/opt/my-tool/bin:$PATH
-```
-
-Avoid setting environment variables that unexpectedly override user behavior, such as global thread counts, temporary directories, or language-specific runtime paths, unless the tool needs them.
+Avoid overriding global thread counts, temporary directories or language-specific runtime paths unless the tool needs them.
 
 ## GitHub Actions
 
-In TAFFISH 0.11.0, `taf new my-tool --tool --docker` generates the app repository’s image workflow. It validates the source and manifest, builds each declared `linux/amd64` or `linux/arm64` image on a matching native runner with a separate cache, then publishes the versioned manifest from verified platform results. A manual dispatch can target one platform. Older app tags keep the workflow they shipped with; do not infer their runner from the current scaffold.
+In TAFFISH 0.13.0, `taf new my-tool --tool --docker` generates the app repository’s image workflow. It validates the source and manifest, builds each declared `linux/amd64` or `linux/arm64` image on a matching native runner with a separate cache, then publishes the versioned manifest from verified platform results. A manual dispatch can rebuild one platform. Publishing the manifest still requires images for all declared platforms from the same commit. Older app tags keep the workflow they shipped with; do not infer their runner from the current scaffold.
 
 The app Action owns the image build and push. The Index independently inspects the published image and applies its required and advisory smoke policies; creating a tag alone does not prove either stage passed.
 
@@ -339,39 +345,40 @@ image source that those users can reach.
 
 Checklist:
 
-- The package belongs to the `taffish` organization.
+- The package belongs to the intended account or organization (`taffish` in the official example).
 - Package visibility is public.
 - The image tag exists.
 - The image tag matches `taffish.toml`.
 
 ## Local Testing
 
-`taf build` builds only the command wrapper by default. It does not build container images. For a containerized app, build the image before local test runs.
+These examples use the `my-tool ::*ARGV*::` entry above and a tool that supports `--help`. Replace the example image address, match its tag to the full project version and replace the `[smoke]` `TODO` placeholders. Choose one of the following examples and run it from the project root.
 
-Build the image with Docker:
-
-```sh
-taf build --image --backend docker
-```
-
-Build both image and command wrapper:
+**Reuse an existing image.** `taf new ... --image` without `--docker` does not declare a Dockerfile. Plain `taf build` creates only the launcher and snapshot. Make sure Docker can access the specified image:
 
 ```sh
-taf build --all --backend docker
-```
-
-Run with the same backend:
-
-```sh
+taf check
+taf build
 taf run --backend docker -- --help
 ```
 
-For Podman, keep build and run consistent:
+**Build the image and launcher.** Both `taf build --all` and `taf build --image` require `[container]` to declare `image` and `dockerfile`, and the file must exist. Declaring only `image` makes both commands fail. To build both artifacts with Docker:
 
 ```sh
+taf check
+taf build --all --backend docker
+taf run --backend docker -- --help
+```
+
+**Build only the image.** This Podman example leaves the launcher unchanged. Use the same backend to build and test the local image:
+
+```sh
+taf check
 taf build --image --backend podman
 taf run --backend podman -- --help
 ```
+
+Each `taf run` above runs the working project and forwards `--help` to the upstream tool. To read the wrapper help, use `target/taf-my-tool-v0.1.0-r1 --help`. If you built only the image, first run `taf build` to create or refresh the launcher.
 
 If repeated Podman runs fail with `crun: create keyring ... Disk quota
 exceeded`, see
@@ -455,11 +462,11 @@ Users cannot pull image:
 
 - Confirm `taf build --image --backend ...` and `taf run --backend ...` use the same backend.
 - If `src/main.taf` uses `<taf-app:container:...>`, runtime selection may choose a different available backend.
-- During development, use `<taf-app:docker:...>` or `<taf-app:podman:...>`.
+- Prefer `taf run --backend ...` for temporary selection. Use explicit tags only if the app actually requires a specific backend.
 - For installed commands, set `TAFFISH_CONTAINER_BACKEND=...` when you need the same backend outside `taf run`.
 
 Multi-platform build fails:
 
 - First confirm that `linux/amd64` builds successfully.
 - Check whether the upstream tool supports `linux/arm64`.
-- Temporarily publish only `linux/amd64` when needed.
+- If only `linux/amd64` is supported, adjust `build_platforms` and document support before release.

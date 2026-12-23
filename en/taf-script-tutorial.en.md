@@ -51,7 +51,7 @@ Compile it:
 taffish hello.taf
 ```
 
-In a project, run the current app with:
+To run this script in a project, put it in the file named by `[package].main` (by default `src/main.taf`) and run the following command.
 
 ```sh
 taf run
@@ -62,11 +62,11 @@ If the first effective line is a subtag such as `<shell>`, TAFFISH inserts
 
 ## `ARGS` And `RUN`
 
-Use `ARGS` to define parameters, then reference them in `RUN`:
+Define parameters in `ARGS` and reference them in `RUN`. Put `RUN` and `<shell>` on separate lines. Omit closing tags.
 
 ```taf
 ARGS
-<name>
+<(--/-n)name>
   world
 
 RUN
@@ -74,13 +74,13 @@ RUN
 echo "hello, ::name::"
 ```
 
-Run:
+Save as `greeting.taf`. Preview the generated `echo "hello, Alice"`. If this is your project entry point, use `taf run -- --name Alice` to run it.
 
 ```sh
-taf run -- --name Alice
+taffish greeting.taf --name Alice
 ```
 
-The text under `<name>` is the default value. User input overrides it.
+The text under `<(--/-n)name>` is the default value. User input overrides it.
 
 ## Required Parameters
 
@@ -106,7 +106,7 @@ This declares:
 
 ## Defaults And Flags
 
-Inline defaults are useful for short values:
+Give `threads` a default of 4 in `ARGS` and declare the `verbose` flag with `?` where you use it.
 
 ```taf
 ARGS
@@ -119,15 +119,11 @@ echo "threads: ::threads::"
 echo "verbose: ::(--/-v)verbose?::"
 ```
 
-Boolean flags should be declared inline at the point where they are used, for
-example `::(--/-v)verbose?::`. `?` declares a boolean flag. If the user provides
-the flag, the value is truthy; otherwise it is empty or false-like in argument
-binding. Use boolean flags for branching or presence checks; do not rely on a
-specific textual representation such as `true` or `false`.
+Compile twice, adding `--verbose` on the second pass. Compare the generated `echo` lines. The flag expands to an empty value when omitted and a nonempty value when supplied. A branch can test whether the value is empty.
 
 ## Positional Parameters
 
-Use `$1`, `$2`, and so on for positional arguments:
+Use `::$1::` and `::$2::` for required positional inputs. A bare `$1` belongs to the generated shell. Number positions consecutively from 1 or 0. With `::$0::` present, it takes the first value and `::$1::` takes the second.
 
 ```taf
 RUN
@@ -136,13 +132,13 @@ echo "input: ::$1::"
 echo "output: ::$2::"
 ```
 
-Positional parameters are read directly from input arguments. Do not define
-positional parameters inside an `ARGS` block, and do not assign defaults to
-them. If an output needs a default, prefer a named parameter:
+Save as `positions.taf` and preview with `taffish positions.taf "one file" "two files"`. Omit the last value and compile again. Expect a missing `$2` error. The quotes in the source preserve ordinary spaces. Scalars go directly into shell text, so check other special characters separately.
+
+Positional parameters need no `ARGS` declarations and have no defaults. Use a named option if the output filename needs a default.
 
 ```taf
 ARGS
-<output>
+<(--/-o)output>
   result.txt
 
 RUN
@@ -160,7 +156,7 @@ Inside `RUN`, use `::name::`:
 
 ```taf
 <shell>
-echo "::sample::"
+echo "::(--/-s)sample=demo::"
 ```
 
 Inside `ARGS` default bodies, prefer `::name::` for ordinary references:
@@ -171,7 +167,13 @@ ARGS
   SRR000001
 <prefix>
   out/::sample::
+
+RUN
+<shell>
+echo "::prefix::"
 ```
+
+With the default values, the script prints `out/SRR000001`.
 
 `@name` and `@{name}` also work in default expressions. Use `@{name}` when a
 reference is adjacent to letters, numbers, `_`, or `-`:
@@ -182,7 +184,13 @@ ARGS
   demo
 <prefix>
   out-@{sample}
+
+RUN
+<shell>
+echo "::prefix::"
 ```
+
+With the default values, the script prints `out-demo`.
 
 Only documented escape forms are interpreted by TAFFISH. Most backslash
 sequences are preserved as ordinary text.
@@ -204,7 +212,7 @@ ARGS
 
 RUN
 <taffish>
-[[taf: taf-blast-v2.16.0-r1 blastn -query ::query:: -db ::db:: -outfmt ::outfmt:: ::(@:)blast-step::]]
+[[taf: taf-blast-v2.17.0-r1 blastn -query ::query:: -db ::db:: -outfmt ::outfmt:: ::(@:)blast-step::]]
 ```
 
 This keeps the main flow readable: `query`, `db`, and `outfmt` are stable
@@ -255,7 +263,7 @@ my-tool ::*ARGV*::
 ```
 
 At compile time, a generic container tag becomes a backend command such as
-Docker, Podman, or Apptainer. In simplified Docker/Podman form:
+Docker, Podman, or Apptainer. For example, passing `--help` to the tool (illustrative image, simplified Podman command):
 
 ```sh
 podman run --rm -i \
@@ -263,7 +271,7 @@ podman run --rm -i \
   -v "$HOME:$HOME" \
   -v "$PWD:$PWD" \
   ghcr.io/taffish/my-tool:0.1.0-r1 \
-  my-tool ::*ARGV*::
+  my-tool --help
 ```
 
 This automatic working-directory mount is why local input and output paths work.
@@ -271,7 +279,7 @@ It also means you should run containerized apps from project or data
 directories, not from host system directories such as `/usr/bin`, because the
 mount can hide the image's own `/usr/bin`.
 
-Force a backend during local testing:
+If the main file uses `my-tool ::*ARGV*::` as above and the image is available, choose one backend to run upstream help:
 
 ```sh
 taf run --backend docker -- --help
@@ -304,15 +312,14 @@ Use this when the app implementation itself needs those flags. Use
 `TAFFISH_APPTAINER_RUN_ARGS` for local one-off policy, such as forcing
 `--platform linux/amd64` on one machine.
 
-Image building currently uses Docker or Podman:
+To build just the image with `taf build --image`, declare both `image` and `dockerfile` in `[container]`. The Dockerfile must exist in the project. Choose one backend:
 
 ```sh
 taf build --image --backend docker
 taf build --image --backend podman
 ```
 
-Use the same backend for local image build and local run, or the runtime may not
-find the image you just built.
+Use the same backend to run the locally built image. To reuse an existing image, `taf new my-tool --tool --image ghcr.io/taffish/my-tool:0.1.0-r1` creates a project without a Dockerfile. Check that the backend can access the image and use plain `taf build` for the launcher.
 
 ## Tool App Wrapper
 
@@ -323,17 +330,14 @@ A simple tool app normally keeps the upstream CLI intact:
 my-tool ::*ARGV*::
 ```
 
-This gives the app a default entry. Option-like runtime arguments are bound to
-the default body:
+These commands assume the `taf-my-tool` alias is installed and active. Arguments starting with an option go to the default body:
 
 ```sh
 taf-my-tool -- --help
 taf-my-tool -- --input sample.fa --output result.txt
 ```
 
-`<taf-app:...>` also supports automatic command mode. If the first runtime
-argument is not option-like, TAFFISH replaces the default body with the
-user-provided command and runs it in the same app runtime/container:
+`<taf-app:...>` also supports automatic command mode. After wrapper option parsing, check the first argument with leading and trailing spaces and tabs trimmed. If it is nonempty and does not start with `-`, TAFFISH joins all arguments with spaces to replace the default body. `--` only ends wrapper option parsing. For positional inputs, name the program explicitly, as in `taf-my-tool my-tool sample.fa`.
 
 ```sh
 taf-my-tool my-tool --help
@@ -360,12 +364,14 @@ ARGS
 
 RUN
 <taffish>
-mkdir -p ::outdir::
-[[taf: taf-fastqc-v0.12.1-r1 fastqc ::input:: --outdir ::outdir::]]
-[[taf: taf-multiqc-v1.35-r2 multiqc ::outdir::]]
+mkdir -p ::outdir:: || exit 1
+[[taf: taf-fastqc-v0.12.1-r1 fastqc ::input:: --outdir ::outdir::]] || exit 1
+[[taf: taf-multiqc-v1.35-r2 multiqc --outdir ::outdir::/multiqc ::outdir::]]
 ```
 
-Declare dependencies in `taffish.toml`:
+This example assumes simple paths. Put `|| exit 1` outside `]]` so the parent flow stops if FastQC fails. The directory creation has the same check. As the last step, MultiQC supplies the flow’s exit status.
+
+Declare both dependencies in `taffish.toml`.
 
 ```toml
 [dependencies]
@@ -380,56 +386,63 @@ If a flow requires multiple versions of the same app:
 taf-x = ["0.1.0-r1", "0.1.0-r2"]
 ```
 
-Arrays mean all listed versions are required, not alternatives.
+Every version listed in the array is required.
+
+**Try a pipeline separately.** Save this example as `pipeline.taf`. Both launchers are placeholders for a compile preview. Keep each inline call on one line and place pipes and redirections outside the calls.
+
+```taf
+RUN
+<taffish>
+[[taf: taf-one-v1.0.0-r1 ]] < "::$1::" | [[taf: taf-two-v2.0.0-r1 ]] > "::$2::"
+```
+
+```sh
+taffish pipeline.taf "one file" "two files"
+```
+
+Read the final line of the generated script. The first step reads from `"one file"` and the second sends its output to `"two files"`. Adding `< other` after the second call changes its input to `other`. A compile preview shows how the shell is written. Check dependencies and the risk of overwriting files before running. See [Inspect steps with MCP](flow-dependencies.en.md#inspect-steps-with-mcp).
 
 ## Help Text
 
-Every app should include `docs/help.md`. Built commands print this text for:
-
-```sh
-taf-my-tool --help
-```
-
-The help text is plain terminal output, not rendered Markdown. Keep it readable
-without Markdown rendering.
+Write `docs/help.md` as plain text that reads well without Markdown rendering. After a build, the launcher’s `--help` prints this file from the snapshot without running the upstream program. `taf run --help` shows how to use `taf run` itself.
 
 ## Check, Run, Build
 
-Inside an app project:
+The examples below use a `my-tool` project (`0.1.0-r1`). Substitute a real image and command, replace the sample `echo` in the main file with the thin wrapper above, and fill in `[smoke]`. From the project root, check the project and build the launcher:
 
 ```sh
 taf check
-taf run -- --help
 taf build
 ```
 
-For containerized apps during development:
-
-```sh
-taf build --image --backend docker
-taf run --backend docker -- --help
-taf build
-```
-
-The final `taf build` writes:
+`taf build` neither builds an image nor installs a command. If the project declares an image and Dockerfile and you want to build the image too, replace the second line with `taf build --all --backend docker`. The launcher and its frozen snapshot are under:
 
 ```text
 target/taf-my-tool-v0.1.0-r1
 target/.taf-my-tool-v0.1.0-r1/
 ```
 
-The generated command uses the frozen snapshot under `target/`.
+Rerun `taf build` after editing the main file or help so the launcher picks up the changes.
 
 ## Common Patterns
 
-Forward all arguments to upstream:
+**Forward upstream options.** Keep the thin wrapper from above:
 
 ```taf
-<taf-app:container:ghcr.io/taffish/tool:1.0.0-r1>
-tool ::*ARGV*::
+<taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
+my-tool ::*ARGV*::
 ```
 
-Expose a small stable interface:
+The first line displays wrapper help. The second only previews the shell generated with `--help`. Once Docker and the image are available to you, the last two lines run `my-tool --help` from the working project and the frozen snapshot, respectively.
+
+```sh
+target/taf-my-tool-v0.1.0-r1 --help
+target/taf-my-tool-v0.1.0-r1 --compile --help
+taf run --backend docker -- --help
+TAFFISH_CONTAINER_BACKEND=docker target/taf-my-tool-v0.1.0-r1 -- --help
+```
+
+**Expose a fixed set of options.** Replace the main file with the following script. It requires `--input` and no longer forwards `::*ARGV*::`. The `--` separator only passes the remaining arguments to the script. Passing `-- --help` alone neither supplies the required input nor displays upstream help.
 
 ```taf
 ARGS
@@ -440,13 +453,22 @@ ARGS
   4
 
 RUN
-<taf-app:container:ghcr.io/taffish/tool:1.0.0-r1>
-tool --input ::input:: --output ::output:: --threads ::threads::
+<taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
+my-tool --input ::input:: --output ::output:: --threads ::threads::
 ```
 
-Use `--` when passing option-like arguments through `taf run` or built commands:
+Preview the working project, rebuild and compare the launcher’s preview. Both should include `--output result.txt --threads 4`:
 
 ```sh
-taf run -- --input sample.fa
-taf-my-tool -- --help
+taf check
+taf compile -- --input sample.fa
+taf build
+target/taf-my-tool-v0.1.0-r1 --compile --input sample.fa
+```
+
+Prepare `sample.fa` and make sure `result.txt` and `another.txt` will not overwrite existing files. Then try both ways of running the app:
+
+```sh
+taf run --backend docker -- --input sample.fa
+TAFFISH_CONTAINER_BACKEND=docker target/taf-my-tool-v0.1.0-r1 -- --input sample.fa --output another.txt
 ```

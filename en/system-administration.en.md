@@ -2,6 +2,8 @@
 
 [English](system-administration.en.md) | [中文](../zh/system-administration.cn.md)
 
+**For TAFFISH 0.13.0.** Check `taf --version` against the [Core releases](https://github.com/taffish/taffish/releases). If you use 0.12.0, follow the [matching documentation](https://github.com/taffish/taffish-docs/tree/v0.12.0).
+
 This guide is for administrators who install TAFFISH on shared workstations,
 servers, or HPC login nodes. It covers system scope, permissions, shared shell
 integration, container backends, and the boundary between centrally managed
@@ -59,45 +61,36 @@ Use explicit scope in scripts, runbooks, and administrator examples.
 | Installed app source/metadata | `<home>/apps` | `<home>/apps` |
 | Apptainer SIF cache | `<home>/images/sif` | `<home>/images/sif` |
 
-Custom deployments can set `TAFFISH_SYSTEM_HOME` and
-`TAFFISH_SYSTEM_BIN_DIR`. Persist the same values for administrators and
-users; otherwise `taf --system` and the installed app launchers may resolve
-different locations.
+Custom deployments can set `TAFFISH_SYSTEM_HOME` and `TAFFISH_SYSTEM_BIN_DIR`. Administrators and users should keep the same values. Check the shared configuration path with `taf config path --system` and the launcher path with `taf which --system APP` after installation.
 
 ## Install TAFFISH System-Wide
 
-The online installers provide the released TAFFISH 0.12.0. If you already have
-the package, use the [local instructions below](#local-installation-and-runtime-terms).
+Choose GitHub or Gitee in [Quick Start](quick-start.en.md#install). Download just the installer from the `v0.13.0` tag, verify its origin independently and save it as `install-taffish.sh` for the commands below. If you have a package, see [local installation](#local-installation-and-runtime-terms). Before upgrading, review [migration checks](quick-start.en.md#migration).
 
-GitHub/default installer:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sudo sh -s -- --system
-```
-
-China/Gitee installer:
+Preview in an administrator-controlled directory. A dry run neither downloads nor writes files and does not prove that signatures verify.
 
 ```sh
-curl -fsSL https://gitee.com/taffish-org/taffish/raw/main/install/install-taffish.gitee.sh | sudo sh -s -- --system
+sh install-taffish.sh --system --version 0.13.0 --verify gpg --dry-run
 ```
+
+After checking scope, paths and links, an administrator can run `sudo sh install-taffish.sh --system --version 0.13.0 --verify gpg`. On Linux, read the terms below first. With `--prefix DIR`, commands go to `DIR/bin` and data to `DIR/share/taffish`. Set both system variables above for later calls. For non-ASCII paths, use a UTF-8 locale and check `taf config path --system`.
 
 For 0.11.0, if Gitee returns HTTP 403 for a macOS Apple Silicon binary, use the
 [instructions for installing from the tagged archive](quick-start.en.md#other-installation-options).
 For a shared installation, run the installer as root with `--system` instead of `--user`; keep `--verify gpg`.
 
-The installer writes the three core commands to `/usr/local/bin`, creates the
-system home, initializes system config when requested, and attempts a system
-index update, except when `--local` skips that online step. It copies completion
-and Vim files, but it does not edit global shell or editor configuration.
+With the default system paths, the installer writes three commands to `/usr/local/bin`, creates the system home and copies completion and Vim files. Global shell and editor settings stay unchanged. By default, the GitHub installer skips configuration initialization and the Gitee installer tries to create a `china` profile. Neither overwrites existing settings by default. Online installation attempts a system index update. `--local` skips that network step.
+
+Standard paths create shared links to the [bundled Skill](agent-skill.en.md) without touching user directories or MCP configuration. Custom paths default to installing the managed copy without new links. `--skill-links none` skips new links this time. `--no-skill` remembers the choice to skip installation or updates. Both keep existing links. Apply the same policy to preview and installation.
 
 <a id="local-0120-candidate-and-runtime-terms"></a>
 
 ### Local installation and runtime terms
 
-Prepare the matching 0.12.0 installer, complete platform package and verification
+Prepare the matching 0.13.0 installer, complete platform package and verification
 files as described in [Quick Start](quick-start.en.md#local-and-offline-installation).
 Neither official platform package requires a separate Lisp installation.
-Linux needs `tar` and `gzip`; Apple Silicon needs macOS 15 or later and uses
+[x86-64 Linux](troubleshooting.en.md#linux-runtime) requires glibc 2.17+, suitable kernel features, `tar` and `gzip`; Apple Silicon needs macOS 15 or later and uses
 the system `tar`. When upgrading macOS from 0.11.0, keep its Homebrew `zstd`
 until the old commands have been replaced.
 
@@ -105,55 +98,55 @@ With `gpg` and `gpgv` available, read the runtime terms from the verified
 package first. This command does not install or execute its programs:
 
 ```sh
-sh install-taffish.sh --local --version 0.12.0 --verify gpg --show-runtime-license
+sh install-taffish.sh --local --version 0.13.0 --verify gpg --show-runtime-license
 ```
 
-Linux installations and upgrades require acceptance of the bundled LispWorks
-runtime terms; users do not need to buy or install LispWorks. For a shared
-installation, arrange for users to read and accept the terms, or accept on
-their behalf only when authorized. After that review, an unattended install is:
+Linux users do not need to buy or install LispWorks. For a shared installation, arrange for users to read and accept the terms. Accept on their behalf only if authorized. **Read the Agreement ID in the output above.** Packages with the same TAFFISH version can carry different terms.
+
+| Terms in the Linux package | Installation, reinstallation and upgrades |
+| --- | --- |
+| `TAFFISH-LW-RUNTIME-2` (0.13.0) | The installer displays a notice and continues without reading from a terminal. Installing or using TAFFISH means you accept the terms. If you disagree, do not install or use it. Existing scripts can keep `--accept-runtime-license`. |
+| `TAFFISH-LW-RUNTIME-1` (including 0.12.0) or unrecognized terms | Type `yes` on the controlling terminal. Without one, installation stops unless you pass `--accept-runtime-license`. Use that flag only after reading the terms and confirming you can accept them. |
+
+After confirming revision 2 and agreeing to its terms, an administrator can install offline with the same files.
 
 ```sh
-sudo sh install-taffish.sh --local --version 0.12.0 --system --verify gpg --accept-runtime-license
+sudo sh install-taffish.sh --local --version 0.13.0 --system --verify gpg
 ```
 
-Without the explicit acceptance flag, Linux installation prompts on a
-controlling terminal and stops if acceptance is unavailable or declined.
-macOS needs no runtime acceptance. Both platforms install their license
-notices under `<TAFFISH_HOME>/share/licenses/`; the Linux installation receipt
-also records the accepted text's hash and acceptance method.
-See the [runtime terms and installation details](https://github.com/taffish/taffish/blob/v0.12.0/install/README.md#runtime-licenses).
+Both platforms install the license files under `<TAFFISH_HOME>/share/licenses/`. The Linux receipt records the terms file, its hash and `runtime_license_acceptance`. The value is `installation` for acceptance by installation, `flag` for the explicit option or `terminal` for a typed `yes`. On macOS you can read the SBCL notices without a Linux license prompt.
+
+New shared directories normally use `0755`. Existing permissions are preserved. Even after successful installation, check as an ordinary user that all parent directories are accessible, all three commands work, and shared Apps and required links are readable.
 
 `--local` skips the online index update. When network access is appropriate,
 refresh the shared index explicitly with `sudo taf update --system`.
 
 ## Initialize A Managed Installation
 
-The installer normally performs these steps. They are also the repair path for
-a manual or incomplete deployment:
+For a manual or incomplete deployment, inspect the shared layout and locate the configuration first.
 
 ```sh
-sudo taf doctor --init --system
-sudo taf config init --system --github
-sudo taf update --system
 taf doctor --system
+taf config path --system
 ```
 
-For the China mirror profile:
+Use `sudo taf doctor --init --system` only to create missing directories. If there is no configuration file and you need an explicit profile, choose either `sudo taf config init --system --github` or `sudo taf config init --system --china`. Skip initialization for an existing file. Once online, refresh with `sudo taf update --system` and run `taf doctor --system` as a regular user.
+
+Use `--force` below only to replace existing shared settings with the China mirror profile. Check and back up the file at the path shown above first.
 
 ```sh
 sudo taf config init --system --china --force
 sudo taf update --system
 ```
 
-Install and inspect a shared app:
+Install and check a shared App in the default locations. Skip the install line if the system already has this release. `--system` selects the scope to inspect. The shell still follows its own search path. If a personal copy exists too, check the launcher reported by `taf which` and use absolute paths for the shared launcher and compiler. Adjust these paths for custom installations. Run the last line as a regular user with access to the container backend. For Apptainer, have that user run `taf doctor --init --user` first to prepare a personal cache.
 
 ```sh
 taf search --system fastqc
-sudo taf install --system fastqc
+sudo taf install --system fastqc 0.12.1-r1
 taf list --system
-taf which --system taf-fastqc
-taf-fastqc -- --help
+taf which --system fastqc 0.12.1-r1
+TAFFISH=/usr/local/bin/taffish /usr/local/bin/taf-fastqc-v0.12.1-r1 -- --version
 ```
 
 ## Scope-Aware Command Matrix
@@ -166,6 +159,7 @@ taf-fastqc -- --help
 | `taf install` | `sudo taf install --system <APP>` | yes unless dry-run |
 | `taf outdated` | `taf outdated --system` | no |
 | `taf upgrade` | `sudo taf upgrade --system --yes` | only when applied |
+| `taf upgrade --interfaces` | `taf upgrade --interfaces --all-installed --system` | read-only preview; writes only with `--yes` |
 | `taf prune` | `sudo taf prune --system --yes` | only when applied |
 | `taf uninstall` | `sudo taf uninstall --system <APP>` | yes unless dry-run |
 | `taf list` | `taf list --system` | no |
@@ -211,15 +205,18 @@ A common deployment installs only the three core commands system-wide, while
 each researcher keeps personal apps and indexes in user scope:
 
 ```sh
+export PATH="$HOME/.local/share/taffish/bin:/usr/local/bin:$PATH"
+command -v taf
+command -v taffish
+command -v taffish-mcp
+```
+
+All three core commands should resolve to `/usr/local/bin`. Check them before initializing user state. Do not put an older core in `~/.local/bin` ahead of the shared commands.
+
+```sh
 taf doctor --init --user
 taf update --user
 taf install --user fastqc
-```
-
-The user must add both command directories to `PATH`:
-
-```sh
-export PATH="$HOME/.local/bin:$HOME/.local/share/taffish/bin:$PATH"
 ```
 
 Users may also run centrally installed commands from `/usr/local/bin`. To
@@ -309,48 +306,36 @@ in the surrounding job script or workflow system.
 
 ## Apptainer On Shared Systems
 
-System app launchers can be globally readable even when the system SIF cache is
-not writable. Choose one policy explicitly:
+Sharing a launcher does not share the image. By default, TAFFISH checks the system cache before the personal cache. Only if neither has a matching SIF filename does it look for a place to write in the same order. The ordinary CLI also [mounts the caller’s home and current working directories](security-model.en.md#container-runtime-boundaries). Do not run apps with `sudo` to populate the cache. Even `-- --help` executes code from the image.
 
-1. Per-user cache: each user runs `taf doctor --init --user`.
-2. Administrator pre-cache: an administrator runs common versioned app
-   commands once so the SIF exists under the system home.
-3. Shared writable cache: trusted local users share a sticky directory.
+**Per-user cache.** Keep the system cache writable only by administrators. Each user runs `taf doctor --init --user` to create any missing personal directories. Images missing from the system cache can then be pulled into the personal cache on first use.
 
-With the 0.11.0 system installer, a missing system SIF directory defaults to
-administrator-managed `0755`; existing permissions are preserved by default.
-To grant trusted local users a shared writable cache at installation time, use
-the explicit installer option `--shared-sif-cache` (sticky `1777` for the SIF
-directory only). `taf doctor --system` reports the policy; it does not change
-permissions. For a manual setup at the default system home:
+**Administrator-managed cache.** For the shared FastQC installation above, print the generated script as a regular user:
 
 ```sh
-sudo mkdir -p /opt/taffish/images/sif
-sudo chmod 1777 /opt/taffish/images/sif
+TAFFISH_CONTAINER_BACKEND=apptainer TAFFISH=/usr/local/bin/taffish /usr/local/bin/taf-fastqc-v0.12.1-r1 --compile --version
 ```
 
-Use `1777` only when local users are trusted to create cache files. It does not
-make container content trusted and may conflict with stricter cluster policy.
+Check the image source and expected filename in `taffish_pull_ref` and `taffish_sif_name`. Run `apptainer pull` separately as a regular user in a private directory and verify the image according to site policy. An administrator can then place the verified file under its expected name in `${TAFFISH_SYSTEM_HOME:-/opt/taffish}/images/sif` for read-only use. Do not run the generated script as an administrator.
+
+**Shared writable cache.** The system installer creates a missing SIF directory with mode `0755` and preserves existing permissions by default. Consider `--shared-sif-cache` only if you trust everyone who can write to the cache. It sets mode `1777` on the SIF directory only. The sticky bit cannot prevent someone else from creating a matching image file first. `taf doctor --system` reports the cache policy without changing permissions.
 
 ## Upgrade TAFFISH And Apps
 
-`taf upgrade` upgrades installed taf-apps only. Upgrade the three core binaries
-by re-running the installer with the same scope and a selected release:
+**Core and Skill.** Follow [the migration checks](quick-start.en.md#migration) to coordinate a pause in history writes and inspect user launchers and receipts. Use the site-approved installer with `--system`, the original paths and the same Skill policy. Recheck paths and actual use as an ordinary user. Reconnect MCP clients and verify each identity and mode.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sudo sh -s -- --system --version X.Y.Z
-```
-
-Replace `X.Y.Z` with the release version approved for the site.
-
-Recommended app maintenance sequence:
+**Shared Apps.** Refresh the same scope, then preview software and [parameter help](app-interfaces.en.md) separately:
 
 ```sh
 sudo taf update --system
-taf outdated --system
-sudo taf upgrade --system --yes
-sudo taf prune --system --yes
+taf outdated --system --json
+taf upgrade --system
+taf upgrade --interfaces --all-installed --system
 ```
+
+After review, use `sudo taf upgrade --system --yes` for software or `sudo taf upgrade --interfaces --all-installed --system --yes` for descriptions alone. For a single release, replace `--all-installed` with `APP VERSION-ID`.
+
+**Review removal separately.** Preview again with `taf prune --system` after an upgrade. Check for old versions pinned by Flows or jobs; pruning does not check these dependencies. Use `sudo taf prune --system --yes` only after confirming removal is safe.
 
 `upgrade --prune-old`, `prune`, and `uninstall` remove TAFFISH app source,
 metadata, and launchers. They do not remove Docker, Podman, Apptainer, or SIF
@@ -365,7 +350,7 @@ core uninstaller.
 Before removing the core:
 
 1. List and uninstall centrally managed apps with `--system` as appropriate.
-2. Preserve configuration, logs, or caches required by local policy.
+2. Preserve configuration, logs, or caches required by local policy. Use `readlink` to identify and detach only Skill links pointing to this installation.
 3. Remove `/usr/local/bin/taf`, `/usr/local/bin/taffish`, and
    `/usr/local/bin/taffish-mcp`.
 4. Remove `/opt/taffish` only after confirming that no retained state remains.
@@ -376,7 +361,7 @@ the recorded install metadata to identify TAFFISH-managed launchers.
 
 ## Operational Checklist
 
-- [ ] `taf --version` works for ordinary users.
+- [ ] Ordinary users can run all three core commands. Paths, versions and receipts match, and required Skill links are readable.
 - [ ] `taf doctor --system` reports the intended home and command bin.
 - [ ] `taf config --system` shows the intended index and mirror policy.
 - [ ] `taf search --system <QUERY>` reads the system index.

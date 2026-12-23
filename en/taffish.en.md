@@ -1,16 +1,19 @@
 # What Is TAFFISH
 
-TAFFISH packages bioinformatics tools and lightweight workflows as versioned
-shell commands. A script that calls `taf-augustus-v3.5.0-r1`, for example,
-uses AUGUSTUS 3.5.0 packaged by TAFFISH as release 1, even if another version
-is also installed. This illustrates command-level reproducibility: the command selects
-the same app release; the analysis results still depend on the inputs and parameters.
+[English](taffish.en.md) | [中文](../zh/taffish.cn.md)
 
-The three TAFFISH commands have different roles:
+TAFFISH packages bioinformatics tools and lightweight workflows as versioned shell
+commands. For example, `taf-fastqc-v0.12.1-r1` selects FastQC 0.12.1, packaging revision 1.
+An older script can still use that revision after an upgrade if you keep it installed.
+Reproducing the results also depends on the inputs, parameters, databases and environment.
 
-- `taf` finds and installs apps from TAFFISH Hub. App authors also use it to create, check, build, and publish projects.
-- `taffish` compiles a `.taf` file describing how a tool or workflow runs into a POSIX shell script.
-- `taffish-mcp` gives AI clients a stdio MCP interface for tasks such as inspecting apps and checking projects; it does not run or publish apps.
+**For TAFFISH 0.13.0.** Check `taf --version` against the [Core releases](https://github.com/taffish/taffish/releases). If you use 0.12.0, follow the [matching documentation](https://github.com/taffish/taffish-docs/tree/v0.12.0).
+
+The three commands have different roles:
+
+- `taf` finds and installs apps. Authors also use it to create, check, run, build and publish projects.
+- `taffish` compiles `.taf` source into an inspectable POSIX shell script.
+- `taffish-mcp` provides local inspection and planning over stdio for AI clients. By default it allows management writes but disables execution.
 
 ## Table Of Contents
 
@@ -39,7 +42,7 @@ more stable, portable, and directly usable as ordinary shell commands:
 - Every app has an explicit name, version, release, and command name.
 - Every app stores its runtime logic in a `.taf` file.
 - Every app can optionally bind to a container image.
-- Every app can be built into a versioned command, such as `taf-blast-v2.16.0-r1`.
+- Every app can be built into a versioned command, such as `taf-blast-v2.17.0-r1`.
 - Every app can be indexed by TAFFISH Hub and installed with `taf update` / `taf install`.
 - Flow apps can declare and call other taf apps for lightweight composition.
 
@@ -50,92 +53,30 @@ ordinary shell commands.
 
 ## Installation
 
-The online installers below install 0.12.0. For a local or offline install,
-follow [Quick Start](quick-start.en.md#local-and-offline-installation).
-
-The public `taffish` repository provides the open-source TAFFISH
-implementation, installers, source-tree build documentation, and binary
-release payloads. The recommended user installation uses the installer from
-that canonical repository:
+Follow [Quick Start: installation](quick-start.en.md#install) to choose a platform, source and scope,
+set `PATH` and verify the programs. Before upgrading or rolling back, read the
+[migration checks](quick-start.en.md#migration), especially for shared history files
+and symlinks to personal launcher directories.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sh -s -- --user
-```
-
-System-wide installation:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sudo sh -s -- --system
-```
-
-Pinned version installation:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sh -s -- --version X.Y.Z --user
-```
-
-Replace `X.Y.Z` with the published release version you want to install.
-
-For users in China, the Gitee installer can avoid GitHub raw content during
-installation and initialize the China mirror config:
-
-```sh
-curl -fsSL https://gitee.com/taffish-org/taffish/raw/main/install/install-taffish.gitee.sh | sh -s -- --user
-```
-
-For a user install, first [set your command path](quick-start.en.md#set-your-command-path).
-Then check the installed versions and environment:
-
-```sh
+command -v taf
+command -v taffish
+command -v taffish-mcp
 taf --version
 taffish --version
 taffish-mcp --version
 taf doctor --user
 ```
 
-Installed commands:
+The three commands should come from the same installation. Check the installation
+receipt if there are multiple builds of one version. Prebuilt programs need no
+separate Lisp installation, and not every task needs every tool listed by `taf doctor`.
 
-```text
-taffish
-taf
-taffish-mcp
-```
-
-The installer also copies shell completion files and Vim syntax files under
-TAFFISH home, usually
-`~/.local/share/taffish/share/completions` and
-`~/.local/share/taffish/share/vim` for a user install.
-
-| Item | User installation | System installation |
+| Default location | User installation | System installation |
 | --- | --- | --- |
 | Core commands | `~/.local/bin` | `/usr/local/bin` |
-| Installed `taf-*` commands | `~/.local/share/taffish/bin` | `/usr/local/bin` |
-| TAFFISH home | `~/.local/share/taffish` | `/opt/taffish` |
-
-Online installation attempts to initialize the matching scope and update its index.
-If the network is unavailable, it prints a warning but does not roll back the
-installed binaries. It copies shell and editor integration files but does not
-edit personal or global startup files.
-
-`taf doctor` reports tools used by different workflows; not every listed tool
-is required to run the prebuilt commands.
-
-Starting with [0.12.0](https://github.com/taffish/taffish/releases/tag/v0.12.0),
-the three commands are distributed together in a platform archive:
-
-- macOS 15+ on Apple Silicon: a `.tar.xz` archive, extracted by the system
-  `tar`. These official SBCL binaries need neither a separate Lisp installation
-  nor Homebrew `zstd`. When upgrading from 0.11.0, keep `zstd` until the
-  upgrade finishes because the installer first runs the old commands.
-- Linux x86_64 with glibc: a `.tar.gz` archive, requiring `tar` and `gzip`.
-  Running the official binaries does not require installing or purchasing
-  LispWorks. Installation requires accepting the bundled runtime terms after
-  reading them; `--accept-runtime-license` is available for unattended use.
-
-For local/offline installation, Gitee archive parts, verification, and runtime
-licenses, follow the [0.12.0 installation guide](https://github.com/taffish/taffish/blob/v0.12.0/install/README.md).
-Its `--local` mode skips the online index update. Payload trust boundaries are
-explained in the [security model](security-model.en.md#release-payload-integrity).
+| App commands | `~/.local/share/taffish/bin` | `/usr/local/bin` |
+| Data directory | `~/.local/share/taffish` | `/opt/taffish` |
 
 ## User And System Scope
 
@@ -144,26 +85,19 @@ support `--user` / `-u` and `--system` / `-s`, and default to user scope on
 every invocation. A system-wide binary installation does not make later
 commands use system state automatically.
 
-Typical personal initialization:
+Inspect personal and shared installations separately:
 
 ```sh
-taf doctor --init --user
-taf update --user
-taf install --user fastqc
-```
-
-Typical administrator workflow:
-
-```sh
-sudo taf doctor --init --system
-sudo taf update --system
-sudo taf install --system fastqc
+taf list --user
 taf list --system
 ```
 
-Use `sudo` for commands that write system state. Read-only commands such as
-`taf search --system`, `taf list --system`, and `taf which --system` normally
-do not require it. For shared workstations, servers, HPC login nodes, global
+`taf doctor --init` creates missing directories in the selected scope. For shared apps,
+use `--system` throughout: index updates, installation, previews, changes and verification.
+
+Writing system state requires appropriate permissions. Queries such as
+`taf search --system fastqc`, `taf list --system` and `taf which --system fastqc 0.12.1-r1` normally
+do not require elevated privileges. For shared workstations, servers, HPC login nodes, global
 completion, configuration inheritance, upgrades, and removal, see
 [TAFFISH System Administration](system-administration.en.md).
 
@@ -180,7 +114,7 @@ taffish path/to/main.taf [ARGS...]
 It can also read source code from standard input:
 
 ```sh
-cat path/to/main.taf | taffish --
+taffish -- < path/to/main.taf
 ```
 
 Check version and help:
@@ -255,7 +189,7 @@ The shortest form can place slots directly in `RUN`:
 
 ```taf
 <shell>
-echo "input: ::input::"
+echo "input: ::!(--/-i)input::"
 echo "name: ::(--/-n)name=world::"
 ```
 
@@ -269,10 +203,14 @@ ARGS
 
 RUN
 <shell>
-my-tool --input ::input:: --threads ::threads::
+my-tool --input "::input::" --threads "::threads::"
 ```
 
 Each `<...>` subtag under `ARGS` declares one parameter. The body under the subtag is its default value. User input overrides that default.
+
+Scalars insert raw text. These quotes preserve ordinary spaces in trusted paths, but do
+not escape arbitrary shell characters. Inspect the generated script; `sh -n` checks
+syntax, not what a command will do.
 
 ### Parameter DSL
 
@@ -295,7 +233,7 @@ Common prefixes and suffixes:
   empty or false-like. Do not rely on a fixed textual representation such as
   `true` or `false`.
 - `=` sets a default value.
-- `$1`, `$2` read positional arguments from user input.
+- `::$1::`, `::$2::` read positional arguments from user input.
 - `--` can expand to a long option name, for example `(--/-)name` maps to `--name` and `-n`.
 - `-` can expand to a short option name, for example `(--/-)threads` maps to `--threads` and `-t`.
 
@@ -348,7 +286,7 @@ ARGS
 
 RUN
 <taffish>
-[[taf: taf-blast-v2.16.0-r1 blastn -db ::db:: -query ::query:: -outfmt ::outfmt:: ::(@:)blast-step::]]
+[[taf: taf-blast-v2.17.0-r1 blastn -db ::db:: -query ::query:: -outfmt ::outfmt:: ::(@:)blast-step::]]
 ```
 
 Here `blast-step` is not a plain string parameter. It is a named step parameter
@@ -460,23 +398,23 @@ commands, host `PATH`, and host working directory semantics apply.
 `<container:IMAGE>` runs the following shell code through an available container backend. The generic `container` backend chooses from `apptainer`, `podman`, or `docker` according to the environment.
 
 ```taf
-<container:ghcr.io/taffish/blast:2.16.0>
-blastp -query ::query:: -db ::db::
+<container:ghcr.io/taffish/fastqc:0.12.1-r1>
+fastqc --version
 ```
 
 Simplified compiled shape:
 
 ```sh
 # choose a backend, for example podman
-podman pull ghcr.io/taffish/blast:2.16.0
+podman image exists ghcr.io/taffish/fastqc:0.12.1-r1 || podman pull ghcr.io/taffish/fastqc:0.12.1-r1
 podman run --rm -i \
   -w "$PWD" \
   -v "$HOME:$HOME" \
   -v "$PWD:$PWD" \
   -e "HOME=$HOME" \
   -e "USER=$USER" \
-  ghcr.io/taffish/blast:2.16.0 \
-  blastp -query "$query" -db "$db"
+ghcr.io/taffish/fastqc:0.12.1-r1 \
+  fastqc --version
 ```
 
 The exact backend command differs between Docker, Podman, and Apptainer, but the
@@ -502,14 +440,14 @@ apps from a project directory, data directory, or scratch directory instead.
 You can also request a specific backend:
 
 ```taf
-<docker:ghcr.io/taffish/blast:2.16.0>
-blastp -query ::query:: -db ::db::
+<docker:ghcr.io/taffish/fastqc:0.12.1-r1>
+fastqc --version
 ```
 
-Available backends are determined by the runtime environment. `taf run` can force a backend:
+In a FastQC wrapper project that uses the generic tag, choose a backend at runtime:
 
 ```sh
-taf run --backend docker -- --query test.fa --db nr
+taf run --backend docker -- --version
 ```
 
 `--backend` only forces generic container tags such as `<container:...>` or `<taf-app:container:...>`. If the tag explicitly says `<docker:...>`, `<podman:...>`, `<taf-app:docker:...>`, or `<taf-app:podman:...>`, TAFFISH respects that explicit backend.
@@ -527,8 +465,8 @@ This environment variable does not override explicit `<docker:...>`,
 `<podman:...>`, or `<apptainer:...>` tags. When using `taf run`,
 `--backend` has priority over `TAFFISH_CONTAINER_BACKEND`.
 
-TAFFISH `0.9.0` adds structured backend-specific runtime arguments inside the
-container tag. They are written after `$` as `@[target: args]` blocks:
+Put backend-specific app requirements after `$` in the tag.
+Matching `@[target: args]` blocks contribute arguments in source order:
 
 ```taf
 <container:ghcr.io/taffish/my-tool:1.0.0-r1$@[all: --network host][docker/podman: --security-opt=label=disable]>
@@ -557,14 +495,15 @@ TAFFISH_APPTAINER_RUN_ARGS="--bind /scratch:/scratch" taf-my-tool ...
 These variables are for single-run, machine, cluster, platform, or site policy.
 They append backend-specific runtime arguments without changing the app source.
 
-When testing an unpublished local image, build and run with the same backend:
+If the project declares an image and Dockerfile, build and test the local image with the same backend. The examples assume the wrapper forwards `--help`:
 
 ```sh
 taf build --image --backend docker
 taf run --backend docker -- --help
 ```
 
-If the app only works with a specific backend, or the local image only exists in one backend store, use an explicit backend tag in `src/main.taf`:
+Use the options or environment variables above for a local image in one engine's store.
+Pin the backend in source only if the app actually requires that backend:
 
 ```taf
 <taf-app:podman:ghcr.io/taffish/my-tool:0.1.0-r1>
@@ -577,7 +516,7 @@ my-tool --help
 
 ```taf
 <taffish>
-[[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]]
+[[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]] || exit 1
 [[taf: taf-multiqc-v1.35-r2 multiqc .]]
 ```
 
@@ -587,10 +526,10 @@ Embedding syntax:
 [[taf: taf-command args...]]
 ```
 
-When the generated flow runs, it precompiles the child commands before executing
-the block body; compiling the parent alone does not run the analysis. In 0.11.0
-the opening and closing delimiters of a source-backed inline call must appear
-in the source, not in a substituted value. This does not escape raw shell text.
+When a generated flow runs, it compiles the child commands before executing the
+block body. Compiling the parent alone does not run the analysis. Each inline call
+stays on one line; delimiters must come from the source, not substituted values.
+Put pipes and redirections outside `]]`. This parsing rule does not escape shell text.
 
 In formal flows, `[[taf: ...]]` should appear at the code location where the
 tool is really executed. Do not collect all taf dependencies in a dummy block or
@@ -600,14 +539,14 @@ shell/coreutils usage, non-shell-native bioinformatics, statistical, plotting,
 database, and model-related commands should be called through explicit
 versioned taf apps.
 
-Simplified compiled shape:
+A child command can compile successfully and still fail at runtime. The simplified script below keeps the parent flow’s `|| exit 1` so MultiQC runs only if FastQC succeeds.
 
 ```sh
-taffish_tmpdir=$(mktemp -d)
-taf-fastqc-v0.12.1-r1 --compile fastqc sample.fq > "$taffish_tmpdir/step-1.sh"
-taf-multiqc-v1.35-r2 --compile multiqc . > "$taffish_tmpdir/step-2.sh"
-chmod +x "$taffish_tmpdir"/step-*.sh
-"$taffish_tmpdir/step-1.sh"
+taffish_tmpdir=$(mktemp -d) || exit 1
+taf-fastqc-v0.12.1-r1 --compile fastqc sample.fq > "$taffish_tmpdir/step-1.sh" || exit 1
+taf-multiqc-v1.35-r2 --compile multiqc . > "$taffish_tmpdir/step-2.sh" || exit 1
+chmod +x "$taffish_tmpdir"/step-*.sh || exit 1
+"$taffish_tmpdir/step-1.sh" || exit 1
 "$taffish_tmpdir/step-2.sh"
 ```
 
@@ -620,13 +559,13 @@ echo \[[taf: taf-example arg]]
 
 ### `<taf-app:...>`
 
-`<taf-app:...>` is the common top-level tag in app projects. Tool projects created by `taf new --tool` usually use it.
+`<taf-app:...>` is a common top-level tag in tool projects. The example generated by `taf new my-tool --tool` uses it.
 
 Example containerized tool app:
 
 ```taf
 <taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --input ::input:: --output ::output::
+my-tool --input "::!(--/-i)input::" --output "::!(--/-o)output::"
 ```
 
 The built command compiles the `.taf` file into shell and runs it. Users see an ordinary command, while the internals are still compiled and dispatched by TAFFISH.
@@ -665,9 +604,13 @@ podman run --rm -i \
   my-tool --alpha 1
 ```
 
-`<taf-app:...>` is therefore a user-facing app wrapper around the lower-level
-runtime tags. It also preserves app command semantics such as `::*ARGV*::`,
-`--compile`, and package-manager integration.
+The built launcher handles `--help`, `--version` and `--compile`. A leading `--`
+ends launcher options only. After that, `<taf-app:...>` inspects the first argument.
+If it is nonempty after trimming spaces and tabs and does not start with `-`, the
+block body is replaced by all arguments joined with spaces. For example,
+`taf-my-tool helper --help` runs `helper` in the same environment. Setting
+`command_mode = false` does not disable this behavior. Both `::*ARGV*::` and
+command mode join shell text, so a child can lose boundaries preserved by a parent block.
 
 ## The `taf` CLI
 
@@ -675,34 +618,84 @@ runtime tags. It also preserves app command semantics such as `::*ARGV*::`,
 
 ### Project Commands
 
+Choose the scaffold you need. Flow is the default. Omit `--docker` for a tool without a Dockerfile:
+
 ```sh
-taf new APP_NAME
-taf check
-taf compile [ARGS...]
-taf run [ARGS...]
-taf build
-taf publish --help
+taf new my-flow --flow
+taf new my-tool --tool --docker
 ```
+
+In a project that implements `--input`, these steps check the project, print the shell
+script, run it and build a launcher, respectively:
+
+```sh
+taf check
+taf compile -- --input sample.fa
+taf run -- --input sample.fa
+taf build
+```
+
+`taf run` uses the working tree. The launcher at `target/<command>-v<version>-r<release>`
+uses a frozen snapshot of source and documentation. Rebuild after changes. By default
+`taf build` does not build an image. See [Recommended Development Workflow](#recommended-development-workflow).
 
 ### Hub Commands
 
+Refresh your personal index, then query the local cache. Skip the last line if FastQC `0.12.1-r1` is already installed in your user scope.
+
 ```sh
 taf update
-taf search KEYWORD
-taf info APP_OR_COMMAND
-taf install APP_OR_COMMAND
-taf outdated
-taf upgrade
-taf prune
-taf uninstall APP_OR_COMMAND
-taf list
-taf which TAF_COMMAND
+taf search fastqc
+taf list --online
+taf info fastqc 0.12.1
+taf install --dry-run fastqc 0.12.1-r1
 ```
 
-These commands operate on user state by default. Use `--user` or `--system`
-explicitly in scripts and administrative runbooks; installing the core
-binaries system-wide does not persist system scope. Commands that modify
-system state normally need `sudo`, while read-only system inspection does not.
+Without a version, the package recommendation or command default applies.
+`taf info` and ordinary indexed `taf install` also accept an upstream version.
+They match its exact spelling and select the highest numeric packaging revision
+among all matching indexed versions, including prereleases (`r10` beats `r2`).
+No match is an error. Pin a revision with `0.12.1-r1` or `taf-fastqc-v0.12.1-r1`.
+Batch installs check all direct targets first. A later download or build failure
+may leave earlier successful installs in place.
+
+If you use a system-wide Core installation with Apptainer, run `taf doctor --init --user` under your own account before first use to create the personal cache directory.
+
+The first command installs the app and requires Git. Skip it if that version is already
+installed. The last three commands show the package version, preview the generated shell
+and run FastQC to report its upstream version. Only the last starts the tool. It needs
+a container backend and may download an image on first use.
+
+```sh
+taf install fastqc 0.12.1-r1
+taf list
+taf which taf-fastqc-v0.12.1-r1
+taf-fastqc-v0.12.1-r1 --version
+taf-fastqc-v0.12.1-r1 --compile --version
+taf-fastqc-v0.12.1-r1 -- --version
+```
+
+An alias such as `taf-fastqc` points to the highest installed version in the same
+scope and command directory, not necessarily the index recommendation. Use
+`taf install --from /path/to/my-tool` to install a private working tree without an
+index update or automatic dependency installation. Public index upgrades do not
+silently replace private installs.
+
+For maintenance, run `taf update` in the original scope, then inspect or preview as needed:
+
+```sh
+taf outdated --json
+taf upgrade
+taf upgrade --interfaces --all-installed
+taf install --all-installed --repair
+taf prune
+taf uninstall --dry-run fastqc 0.12.1-r1
+```
+
+- `taf update` fetches the index and checks the optional Catalog v2 manifest. It does not download all descriptions or change installed apps. Watch for manifest warnings even when the index update succeeds.
+- The index selects a bundled file, an on-demand archive or no recommendation for the exact package version. Rejected help does not undo a successful app install. `taf outdated --json` reports software and help separately. With `--yes`, `--interfaces` updates only the [app descriptions](app-interfaces.en.md), without rebuilding apps.
+- `taf install --all`, `taf upgrade`, `taf install --all-installed --repair` and `taf prune` preview by default; add `--yes` to apply. Upgrades do not automatically downgrade. Pruning removes only reliably older versions with a verified, installed target from the same source. Repair may rebuild an app.
+- Individual installs, single-version repairs and uninstalls require `--dry-run` to preview. Use full IDs when specifying versions for repairs, removal or local lookup. See the [Hub guide](taffish-hub.en.md).
 
 ### System Commands
 
@@ -712,194 +705,54 @@ taf config
 taf history
 ```
 
-`doctor` diagnoses the local environment; only explicit `--init` creates
-missing TAFFISH directories. In 0.11.0, `taf doctor index` and
-`taf doctor hub [APP|COMMAND...]` inspect cached or installed state offline.
-`taf config language en|zh|auto` sets the human-facing language; `auto`
-follows the locale and falls back to English. JSON and MCP fields do not
-change language.
+`taf doctor` diagnoses the environment; only `--init` creates missing directories.
+`taf doctor index` and `taf doctor hub` inspect the index and installations offline.
+`taf config language en` sets the display language. Use `auto` to follow the locale
+with English as fallback. JSON and MCP fields are not translated.
 
-`taf history` shows local run history. In 0.11.0, `taf` and newly built wrappers append records under the same file lock that `taf history --clear` uses. Only history I/O is locked; tools can still run in parallel. After five seconds waiting for the lock, the writer skips that record without changing the tool's exit status.
+Even for system apps, history defaults to `logs/history.jsonl` in the user data
+directory. `taf history --path` shows only this file. A nonempty `TAF_HISTORY_FILE`
+redirects launcher writes only; it does not affect what `taf history` reads or `--clear` clears.
 
-Wrappers record history asynchronously by default. Even if the writer is waiting for the lock, callers can finish reading stdout and stderr when the tool exits; the record may appear later. Set `TAF_HISTORY_MODE=sync` if the wrapper must wait for the write attempt before exiting. See the [history specification](https://github.com/taffish/taffish/blob/v0.11.0/docs/standards/en/history-spec.md).
-
-Common usage:
-
-Create a flow project:
-
-```sh
-taf new my-flow
-cd my-flow
-```
-
-Create a tool project:
-
-```sh
-taf new my-tool --tool
-```
-
-Create a tool project with a Dockerfile and GitHub Actions image workflow:
-
-```sh
-taf new my-tool --tool --docker
-```
-
-Check a project:
-
-```sh
-taf check
-```
-
-Compile the current project and print shell code:
-
-```sh
-taf compile -- --input sample.fa
-```
-
-Run a project:
-
-```sh
-taf run -- --input sample.fa
-```
-
-Build a versioned command:
-
-```sh
-taf build
-```
-
-The generated command is written under:
-
-```text
-target/<command-name>-v<version>-r<release>
-```
-
-For example:
-
-```text
-target/taf-my-tool-v0.1.0-r1
-```
-
-`taf new` creates a `release.md` draft that Git ignores. Edit it before using
-`taf publish --release`: the first line supplies the summary for the publish commit,
-and the full file becomes the GitHub Release notes.
-
-Update the Hub index:
-
-```sh
-taf update
-```
-
-Search the cached online index:
-
-```sh
-taf search blast
-taf list --online
-```
-
-Install the version recommended by the cached index:
-
-```sh
-taf install blast
-```
-
-Install a specific version:
-
-```sh
-taf install blast 2.16.0-r1
-```
-
-Install all indexed apps as a dry-run preview, then apply the plan if desired:
-
-```sh
-taf install --all
-taf install --all --tools --yes
-```
-
-Check local Hub installs against the current local index:
-
-```sh
-taf update
-taf outdated
-taf upgrade
-taf upgrade --yes
-taf prune
-taf prune --yes
-```
-
-`taf outdated` reports installed apps with newer indexed versions. `taf upgrade`
-is dry-run by default and requires `--yes` to modify local installs. In
-0.11.0, bulk operations target the local index recommendation without automatic
-downgrades. Prune requires an installed, verified copy of that same-source
-target and removes only reliably older versions; uncertain records are protected. Apps
-installed with `taf install --from` are treated as local/private installs and
-are not silently replaced by public-index upgrades.
-
-Install a private or local TAFFISH app project without publishing it to the
-public Hub:
-
-```sh
-taf install --from /path/to/my-private-tool
-taf list
-taf which taf-my-private-tool
-```
-
-`taf install --from` reads the local project's `taffish.toml`, checks the
-project, copies the working tree into the selected TAFFISH home, builds the
-versioned command wrapper, and records the install origin as
-`[local-project] <PROJECT-ROOT>`. The path may be the project root or any child
-directory under it. It does not require `taf update` and does not auto-install
-dependencies.
-
-Command names and fully versioned command names are accepted too:
-
-```sh
-taf install taf-blast
-taf install taf-blast v2.16.0-r1
-taf install taf-blast-v2.16.0-r1
-```
-
-Uninstall or locate an app:
-
-```sh
-taf uninstall taf-blast
-taf which taf-blast-v2.16.0-r1
-```
+Current writers and the clear operation use the adjacent `.lock` file for each history
+file. Only history operations are locked; tools can run in parallel. After five seconds
+waiting for the lock, a writer skips the record without changing the tool's exit code.
+Launchers write asynchronously by default. `TAF_HISTORY_MODE=sync` waits for the write
+attempt. Older launchers keep their original behavior. Before upgrading or rolling back,
+stop all writers including background processes and check every actual file and adjacent
+lock. Do not delete locks on timeout. See the [migration checks](quick-start.en.md#migration).
 
 ## MCP / AI Integration
 
-`taffish-mcp` is a conservative MCP stdio server for AI clients. It exposes
-structured project, app, Hub, config, history, resource, prompt, validation,
-compilation, summarization, smoke/trust inspection, and package-maintenance
-planning operations. It does not expose `taf run`, `taf publish`, container
-execution, or image-building actions.
-
-For MCP compile tools, pass `containerBackend` when backend choice matters. If
-that argument is omitted, `TAFFISH_CONTAINER_BACKEND=apptainer|podman|docker`
-is used when set; explicit `containerBackend` always has priority.
-
-Example MCP client configuration:
+The [bundled Skill](agent-skill.en.md) helps an assistant consult public information
+and organize records you supply without registering MCP. The installer does not rewrite
+client MCP settings. For local inspection, verify the connection the assistant actually
+uses. For clients that support `mcpServers`, replace `command` in this read-only example with the trusted absolute path.
 
 ```json
 {
   "mcpServers": {
     "taffish": {
-      "command": "taffish-mcp",
-      "args": []
+      "command": "/absolute/path/taffish-mcp",
+      "env": {"TAFFISH_MCP_MODE": "readonly"}
     }
   }
 }
 ```
 
-This lets an AI client inspect TAFFISH projects and installed/indexed apps,
-search the local index, read project resources, validate or compile `.taf`
-source without executing it, preview app/project shell compilation, and prepare
-safe project actions without relying first on unstructured terminal text.
+Check the mode and tools with `taffish_get_version` and `tools/list`. Read-only connections
+can still read local data. For example, `taffish_list_history` reads only the current user’s history. Check paths and arguments for sensitive information before sharing them. Query `taffish_get_app_interface` for the installed scope and
+full version, then preview with `taffish_plan_invocation`. A preview, eligibility,
+approval and an actual run are separate states.
 
-For the focused guide to tools, resources, prompts, and safety boundaries, see
-[TAFFISH MCP Guide](taffish-mcp.en.md). For Codex, Claude Code, Cursor, Cline,
-and generic MCP client configuration examples, see
-[Using TAFFISH MCP With AI Clients](mcp-clients.en.md).
+- `readonly` allows queries, compilation and previews. Management writes and execution are disabled.
+- `classic` is the default. It allows authorized project and installation changes but disables execution.
+- `execute` disables management writes. With the built-in runner, isolated permissions and local images configured,
+  only eligible frozen plans can be submitted for review. The user must review and approve in an independent
+  terminal; the assistant must not approve. Controlled runs support local Docker or Linux Podman, not Apptainer or nested apps.
+
+MCP does not expose arbitrary host shell access, direct `taf run` or publishing.
+See the [MCP guide](taffish-mcp.en.md) and [client setup](mcp-clients.en.md).
 
 ## Runtime Config And Mirrors
 
@@ -918,16 +771,16 @@ taf config --user
 taf config path --user
 ```
 
-Initialize the default GitHub profile:
+The GitHub installer skips configuration initialization by default. The Gitee installer tries to create a `china` profile and leaves an existing file intact by default. Run the next command only if the path shown above has no file and you want an explicit GitHub profile.
 
 ```sh
 taf config init --user --github
 ```
 
-Initialize the China mirror profile:
+Alternatively, select the China mirror for a new configuration. Inspect and back up any existing settings before replacing them:
 
 ```sh
-taf config init --user --china --force
+taf config init --user --china
 taf update --user
 ```
 
@@ -936,7 +789,7 @@ The China profile is a simple template:
 ```toml
 schema_version = "taffish.config/v1"
 profile = "china"
-language = "en"
+language = "auto"
 
 [index]
 url = "https://gitee.com/taffish-org/taffish-index/raw/main/index/index.json"
@@ -977,51 +830,42 @@ Useful source-side documents:
 - [Contributing](https://github.com/taffish/taffish/blob/main/CONTRIBUTING.md)
 - [Security Policy](https://github.com/taffish/taffish/blob/main/SECURITY.md)
 
-TAFFISH 0.12.0 bundles Han Lisp 0.3.0 and loads it automatically; users
-do not install Han separately. Source development still requires the chosen
-Lisp implementation and its dependencies. In particular, TAFFISH's `--compile`
-does not remove dependencies from SBCL: an ordinary Homebrew SBCL build may
-still need `zstd`. Reproducing the official macOS binaries requires SBCL built
-without core compression. CCL and ECL development builds are also documented,
-but macOS CCL has an unresolved intermittent native crash; use the official
-SBCL package for deployment.
+The 0.13.0 source includes Han Lisp 0.5.1. Prebuilt commands need no separate
+Han installation. The macOS release build uses SBCL without core compression;
+a regular Homebrew SBCL build may still need `zstd`. Linux x86-64 release builds
+use LispWorks under separate runtime terms. In addition to glibc 2.17 or later,
+check kernel and host policy support for `getrandom`, sealed `memfd_create`
+and access to `/proc/self/fd`.
 
-Consult the [0.12.0 source build guide](https://github.com/taffish/taffish/blob/v0.12.0/docs/dev/en/build-from-source.md)
-for the tested implementation/platform combinations and build requirements.
-The source license does not replace the licenses of bundled components: Han
-uses MIT, and the Linux LispWorks runtime has separate terms. For published
-versions, use the selected release's platform matrix and verification instructions.
+Source development requires a Lisp implementation and its dependencies.
+Building on x86-64 Linux also requires a C11 compiler named `cc` and system
+development headers. CCL and ECL remain development options; macOS CCL still
+has an intermittent native crash. Read the build guide for the selected source
+version. Han uses the MIT license; other bundled components retain their own licenses.
 
 ## TAFFISH App Project Structure
 
-A typical app project:
+In 0.13.0, `taf new` creates this basic layout:
 
 ```text
 my-tool/
-  README.md
   taffish.toml
-  src/
-    main.taf
-  docs/
-    help.md
-  target/
-    .gitkeep
-  docker/
-    Dockerfile
-  .github/
-    workflows/
-      build-image.yml
+  src/main.taf
+  docs/help.md
+  docs/interface.cwl
+  target/.gitkeep
+  README.md
+  LICENSE
+  .gitignore
+  release.md
 ```
 
-Required files:
+`docs/help.md` supplies terminal help for the launcher. `docs/interface.cwl` is a separate
+English `help-v1` template. Git ignores the local draft `release.md`. Track only the
+placeholder under `target/`, not launchers or frozen snapshots. `--docker` also generates
+`docker/Dockerfile` and `.github/workflows/build-image.yml`; `--no-actions` omits only the latter.
 
-- `taffish.toml`: project metadata.
-- `src/main.taf`: app runtime source.
-- `docs/help.md`: help text shown by the built command.
-
-`target/` stores built artifacts and frozen source snapshots.
-
-Core metadata lives in `taffish.toml`:
+Example tool metadata (`taffish.toml`):
 
 ```toml
 [package]
@@ -1043,7 +887,7 @@ pipe = true
 command_mode = true
 ```
 
-For a flow:
+Flow example (a separate project):
 
 ```toml
 [package]
@@ -1054,12 +898,20 @@ release = 1
 license = "Apache-2.0"
 main = "src/main.taf"
 
+[repository]
+url = "https://github.com/taffish/my-flow"
+
+[command]
+name = "taf-my-flow"
+
 [runtime]
 pipe = false
 command_mode = false
 ```
 
-For a container app:
+For a containerized tool, check the image and [smoke tests](container-apps.en.md).
+The image tag must match the package version exactly. A local build does not iterate
+over platforms automatically; the release workflow must verify all declared platforms.
 
 ```toml
 [container]
@@ -1091,14 +943,31 @@ If the same flow requires multiple versions of one dependency, use an array, as 
 
 ```toml
 [dependencies]
-taf-align = ["2.0.0-r1", "2.1.0-r1"]
+taf-aligner = ["1.0.0-r1", "1.0.0-r2"]
 ```
 
-That means both versions are required. It does not mean "choose one".
+Both versions are required. Building a flow launcher synchronizes dependencies
+before checking the cache and may rewrite `[dependencies]`, removing comments in that section.
+If a version contains `-v`, declare a unique match first. See [Flow and dependencies](flow-dependencies.en.md).
+
+Optional `[upstream]` describes the original software, distinct from the wrapper's
+`[repository]` and `[package].license`. This is a fictional example. Verify the
+repository, version, license and citations against the actual upstream release.
+
+```toml
+[upstream]
+name = "Example Tool"
+type = "github"
+url = "https://github.com/example/example-tool"
+repository = "example/example-tool"
+version = "0.1.0"
+license = "MIT"
+```
 
 ## Recommended Development Workflow
 
-A common app lifecycle:
+This fictional project needs your own repository and image for real use. See the
+[app developer guide](app-developer-guide.en.md) and [metadata specification](taffish-toml-spec.en.md).
 
 ```sh
 taf new my-tool --tool --docker
@@ -1111,20 +980,22 @@ Edit:
 taffish.toml
 src/main.taf
 docs/help.md
+docs/interface.cwl
+README.md
+LICENSE
+release.md
 docker/Dockerfile
 ```
 
-Check locally:
+Replace the default `[smoke]` placeholders first. For the example below, configure the wrapper to forward arguments to a tool that accepts `--help`. Validate the project locally:
 
 ```sh
 taf check
 ```
 
-For a containerized app, replace the default `[smoke]` placeholders before this
-step. `taf check` does not run smoke commands locally; it validates that the Hub
-automation has enough metadata to run them later.
+`taf check` validates the smoke metadata, not the outcome of the smoke commands.
 
-For a containerized app, build the local image first and choose the backend explicitly:
+This `--docker` project declares both an image and a Dockerfile. Build the image using the same backend you will run it with. If you [reuse an existing image](container-apps.en.md#local-testing) without a Dockerfile, skip this command and use the existing image for the test:
 
 ```sh
 taf build --image --backend docker
@@ -1142,14 +1013,23 @@ Build the command wrapper:
 taf build
 ```
 
-To build image and command wrapper together:
+For projects with a Dockerfile, you can build both at once instead of running the two build commands separately:
 
 ```sh
 taf build --all --backend docker
 ```
 
-If you intend to build the wrapper and mark a new GitHub Release as Latest,
-preview that plan without building or publishing:
+Test the versioned launcher, including its help, arguments and outputs. `taf check`
+accepts legacy projects without descriptions and valid templates. Even a tag-only
+`taf publish` or a preview requires a valid `ready` description, and the actual release
+commit must include it. Use English UTF-8 JSON, the exact `help-v1` profile and the full
+identity including `-rN`. Start each package version at description revision 1.
+Declared partial coverage is allowed. See [App Interface](app-interfaces.en.md).
+
+Inside another Git repository, give the app its own worktree rooted at the directory
+containing `taffish.toml` before publication. `--release` uses the first line of `release.md`
+for the commit summary and the full file for release notes. Publishing uses source by
+default; `--build` is optional. This preview checks Git and remote state without building or publishing:
 
 ```sh
 taf publish --release --build --dry-run
@@ -1157,7 +1037,7 @@ taf publish --release --build --dry-run
 
 For a prerelease, a maintenance release that leaves Latest unchanged, or a tag
 without a GitHub Release, choose the appropriate options before the preview.
-See [Publish](app-developer-guide.en.md#publish) for the channels and final checks.
+Only replace `--dry-run` with `--yes` after confirmation. See the [App developer guide](app-developer-guide.en.md).
 
 Publishing a tag such as `v0.1.0-r1` does not by itself make the version
 installable from the Hub. Once the index accepts it, users can run
@@ -1180,7 +1060,7 @@ A flow app combines multiple taf apps into an analysis workflow. It usually:
 
 - Uses `<taffish>`.
 - Calls other apps with `[[taf: ...]]`.
-- Declares dependencies in `[dependencies]`.
+- Declares dependencies in `[dependencies]`. See the [flow developer guide](taf-flow-developer-guide.en.md) for mapping public slots to child tools.
 - Uses `runtime.pipe = false`.
 - Uses `runtime.command_mode = false`.
 

@@ -2,356 +2,218 @@
 
 [English](taffish-mcp.en.md) | [中文](../zh/taffish-mcp.cn.md)
 
-`taffish-mcp` is the MCP stdio server distributed with TAFFISH. It gives AI
-clients a structured way to inspect TAFFISH projects, query local Hub state,
-read selected resources, validate or compile `.taf` source without executing
-it, inspect smoke/trust metadata, preview backend-aware app invocations, and
-prepare conservative package-maintenance plans. MCP does not run containers.
+> “Check my installed Scanpy 1.13.1-r1. Which option lists the available datasets? Preview the call and stop before running it.”
 
-It is intentionally conservative. The interface is designed for inspection,
-planning, and low-risk project maintenance. It does not expose `taf run`,
-`taf publish`, container image builds, or other high-impact execution paths.
+One `readonly` connection to `taffish-mcp`, the local stdio server bundled with TAFFISH, is enough to answer this question. This guide covers **TAFFISH 0.13.0**. Check the server your client actually uses.
 
 ## Table Of Contents
 
-- [When To Use It](#when-to-use-it)
-- [Installation And Verification](#installation-and-verification)
-- [MCP Client Configuration](#mcp-client-configuration)
-- [Client-Specific Setup](#client-specific-setup)
-- [Current Tool Surface](#current-tool-surface)
-- [Resources](#resources)
-- [Prompts](#prompts)
-- [Safety Model](#safety-model)
-- [Typical Workflows](#typical-workflows)
-- [Troubleshooting](#troubleshooting)
-- [Current Boundaries](#current-boundaries)
+- [When to use it](#when-to-use-it) · [Installation and verification](#installation-and-verification) · [Client configuration](#mcp-client-configuration)
+- [Modes and tools](#current-tool-surface) · [Offline reference](#resources) · [Prompts](#prompts)
+- [Look up usage and preview a call](#typical-workflows) · [Execution and approval](#safety-model) · [Troubleshooting](#troubleshooting) · [Current boundaries](#current-boundaries)
 
-## When To Use It
+## When to use it
 
-Use `taffish-mcp` when an AI client needs structured access to TAFFISH context:
+For public information, start with the [Hub](taffish-hub.en.md) or the [bundled Skill](agent-skill.en.md). Neither requires MCP registration. Use local MCP to let an assistant check an installation, explain an option combination or inspect a script in your workspace. For terminal use, see the [App interface guide](app-interfaces.en.md).
 
-- inspect the local TAFFISH environment and config
-- search the local TAFFISH index
-- resolve app metadata before suggesting an install
-- inspect installed or indexed app source, help, containers, dependencies, smoke metadata, and trust status
-- compile a candidate app invocation without running it
-- read the current project's `taffish.toml` and `src/main.taf`
-- summarize current project usage, help, release notes, and local artifacts
-- prepare a tool or flow project plan
-- debug a TAFFISH project before editing files
+## Installation and verification
 
-For ordinary command-line use, continue to use `taf` and `taffish` directly.
-
-## Installation And Verification
-
-`taffish-mcp` is installed by the TAFFISH installer together with `taf` and
-`taffish`.
+Follow the [quick start](quick-start.en.md#install), then check the machine where the client runs:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sh -s -- --user
-```
-
-Pinned install:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sh -s -- --version X.Y.Z --user
-```
-
-Replace `X.Y.Z` with the release version you want to install.
-
-Verify:
-
-```sh
+command -v taffish-mcp
 taf --version
 taffish --version
 taffish-mcp --version
 ```
 
-If `taffish-mcp` is not found, make sure the install bin directory is in `PATH`.
-For user installs, this is usually:
+Finding the executable in a terminal tells you nothing about the client connection. The installer leaves client MCP settings unchanged.
 
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-```
+## MCP client configuration
 
-## MCP Client Configuration
-
-Use `taffish-mcp` as a stdio MCP server.
+For clients using `mcpServers`, replace the absolute path below with a trusted executable. No arguments are needed. Have the client launch the service from the intended project directory. Save and reconnect.
 
 ```json
 {
   "mcpServers": {
     "taffish": {
-      "command": "taffish-mcp",
-      "args": []
+      "command": "/absolute/path/to/taffish-mcp",
+      "args": [],
+      "env": {"TAFFISH_MCP_MODE": "readonly"}
     }
   }
 }
 ```
 
-The exact location for this JSON depends on the MCP client. The server expects to
-run in a normal shell environment where `taf`, TAFFISH home paths, and container
-backend tools can be discovered when needed.
+<a id="client-specific-setup"></a>
 
-After changing MCP configuration, some clients need a restart or an explicit MCP
-server reload before the new server appears. If `taffish-mcp --version` works in
-a terminal but the client does not show TAFFISH tools yet, try reloading the
-client-side MCP configuration first.
+### Verify the actual connection
 
-For Codex, Claude Code, Cursor, Cline, and generic MCP client examples, see
-[Using TAFFISH MCP With AI Clients](mcp-clients.en.md).
+See [client setup](mcp-clients.en.md). After connecting, upgrading or rolling back, call `taffish_get_version` and inspect `tools/list` **through that client**. Select tools by service and name together. A process launched by the Skill may differ from a registered service.
 
-## Client-Specific Setup
+- Check `mode`, `management_enabled`, `execution_enabled` and the tools listed. For read-only access, require `readonly`, both flags set to `false` and a matching tool list. `execution_enabled=false` alone also occurs in `classic`. Older versions that omit the mode cannot confirm a read-only connection.
+- Check the workspace, scope, user and system roots and any overrides in `connection`. To investigate a mismatch, pass `{"includeIdentity":true}` and compare the executable path, startup and disk digests and installation receipt in `identity`. A `null` value means unknown. Matching files do not authenticate a publisher.
 
-This document is the reference for what `taffish-mcp` exposes. Client setup
-details are maintained separately in [Using TAFFISH MCP With AI Clients](mcp-clients.en.md).
+<a id="current-tool-surface"></a>
 
-The client configuration examples were generated and last checked on 2026-05-12. MCP client
-configuration formats can change, so always compare the examples with the
-official client documentation when setting up a new machine or a new client
-version.
+## Choose a mode before choosing a tool
 
-Official MCP configuration references:
+`TAFFISH_MCP_MODE` selects the mode at startup. The default when unset is `classic`. Unrecognized values fall back to `readonly`. An assistant must never switch modes to gain permissions.
 
-| Client or standard | Official reference |
+| Mode | Available actions |
 | --- | --- |
-| MCP stdio transport | [Model Context Protocol transport specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) |
-| Codex | [OpenAI Codex MCP documentation](https://developers.openai.com/codex/mcp) |
-| Claude Code | [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp) |
-| Cursor | [Cursor MCP documentation](https://docs.cursor.com/en/context/mcp) |
-| Cline | [Cline MCP server configuration](https://docs.cline.bot/mcp/adding-and-configuring-servers) and [Cline CLI configuration](https://docs.cline.bot/cline-cli/configuration) |
+| `readonly` | Query, validate, compile and preview. No management writes or execution. |
+| `classic` | Also update the Index, manage installations and create or build projects with permission. Execution is off. |
+| `execute` | No management writes. A configured runner allows review requests for eligible plans, approved launches and receipt queries. |
 
-## Current Tool Surface
+Use `taffish_plan_install` or `taffish_plan_uninstall` for previews in any mode. Supply one `target` or a nonempty `targets` array. Use `version` only with a single target. **Omit `dryRun`** because even `true` is rejected here. In each installation preview, check `path_effects` and `dependency_preview` for replacements and unresolved direct dependencies. A later failure in an actual batch leaves earlier changes in place.
 
-The current MCP tool surface mirrors safe parts of `taf`, selected app
-inspection operations, and selected project lifecycle operations.
+Ask before reading personal history, which may include runs of shared Apps. `resources/list` only lists resources. Calling `resources/read` on `taffish://history` returns the 20 most recent entries. For `taffish_list_history`, omit `scope` or use `"scope":"user"`. Both `"scope":"system"` and `systemHome` are rejected. Never substitute a personal lookup for a system request.
 
-Environment and config:
+Only `classic` offers these five management tools. Obtain permission before making changes.
 
-| Tool | Purpose |
-| --- | --- |
-| `taffish_get_version` | Return the installed `taffish-mcp` version. |
-| `taffish_get_help` | Return concise help for the MCP server. |
-| `taffish_check_environment` | Read-only diagnostics. In 0.11.0, use `check=environment` (default), `check=index` for the cached index, or `check=hub` for installed files. Only hub accepts an optional `targets` array. No repair or app execution. |
-| `taffish_get_config` | Return the effective TAFFISH runtime config. |
-| `taffish_get_config_paths` | Return TAFFISH config file paths. |
+- `taffish_install_app` and `taffish_uninstall_app` default to `dryRun: true`. The boolean `false` applies changes. Installation may download dependencies and a description archive. Check each result's `installed_p` and `interface` separately.
+- `taffish_update_index` refreshes the Index and records its origin by default. Set `syncInterfaceCatalog: true` to also attempt to verify and cache `catalog.json`. Check `interface_catalog.status` separately: the manifest sync can report `failed` even after the Index was saved. Neither option downloads description ZIPs or replaces active descriptions.
+- `taffish_create_project` creates files. `taffish_build_project` writes a launcher and snapshot. Even a cached Flow build can rewrite `[dependencies]` in `taffish.toml`, removing stale entries and comments.
 
-TAF source/file compiler helpers:
+### If the software is current, is the help current too?
 
-| Tool | Purpose |
-| --- | --- |
-| `taffish_validate_source` | Validate a provided `.taf` source string without executing generated shell. |
-| `taffish_validate_file` | Validate a `.taf` file path without executing generated shell. |
-| `taffish_compile_source` | Compile a provided `.taf` source string and return shell code without running it. |
-| `taffish_compile_file` | Compile a `.taf` file path and return shell code without running it. |
-| `taffish_summarize_source` | Summarize a provided `.taf` source string for quick inspection. |
-| `taffish_summarize_file` | Summarize a `.taf` file path for quick inspection. |
+In any mode, call `taffish_check_outdated` with `{"target":"scanpy","scope":"user"}`. It reads local records only. Even when the software status in `items` is `current`, an installed release can still have an `outdated` description.
 
-For compile tools, pass `containerBackend` when backend choice matters. If that
-argument is omitted, `TAFFISH_CONTAINER_BACKEND=apptainer|podman|docker` is
-used when set in the MCP server environment. An explicit `containerBackend`
-argument always has priority.
+Find the release in `interfaces` by `name` and `version_id`. Check `status` and `reason`, then compare the `active` description with the one `recommended` by the Index. For a Catalog recommendation, `cached` tells you whether the ZIP is already on disk and `requires_fetch` whether an update needs to download it. A cached ZIP does not imply activation.
 
-Hub and index:
+Only the CLI can update a description on its own or repair an installation. Preview in the original installation scope, adding `--system` for a system installation. Replace `APP` and `VERSION-ID` with the package name and full version including `-rN`. If the ID itself starts with a lowercase `v`, prefix it with another `v`.
 
-| Tool | Purpose |
-| --- | --- |
-| `taffish_update_index` | Update the local TAFFISH index. This writes index files under TAFFISH home. |
-| `taffish_search_apps` | Search apps from the local TAFFISH index. |
-| `taffish_get_app_info` | Resolve an app, command, or artifact from the local index and return its version record. |
-| `taffish_list_apps` | List installed apps or indexed online apps. |
-| `taffish_locate_app` | Show local install paths and metadata for an installed app or command. |
-| `taffish_list_history` | Read local TAFFISH run history without clearing it. |
+- **Update only the description:** `taf upgrade --interfaces APP VERSION-ID --dry-run`. After checking the recommendation and obtaining permission, replace `--dry-run` with `--yes`.
+- **Repair a damaged installation:** `taf install APP VERSION-ID --repair --dry-run`. Remove `--dry-run` only with separate authorization. Never substitute a forced install or uninstall through MCP for repair.
 
-App inspection and invocation planning:
+<a id="resources"></a>
 
-| Tool | Purpose |
-| --- | --- |
-| `taffish_resolve_app` | Resolve an app, command alias, or version-pinned artifact command using local index and install metadata. |
-| `taffish_inspect_app` | Inspect index metadata plus installed `taffish.toml`, `src/main.taf`, and `docs/help.md` when local source is installed. |
-| `taffish_summarize_app_usage` | Return AI-oriented usage data for an app: command, args, help, containers, dependencies, smoke metadata, and trust status. |
-| `taffish_compile_app_invocation` | Validate candidate app arguments and compile the installed app's `main.taf` to shell without running it. |
+## Look up language and project rules offline
 
-`taffish_compile_app_invocation` follows the same backend priority model:
-explicit `containerBackend` first, then `TAFFISH_CONTAINER_BACKEND` when set,
-then TAFFISH's normal runtime backend selection.
+Use `resources/list` for discovery. Read `taffish://docs/reference` or call `taffish_get_help` with `{"topic":"reference"}` for the embedded English table of contents. No source checkout is needed. The JSON below shows **tool arguments**, not shell commands.
 
-For containerized apps, inspection and usage summaries expose index-level
-`container.digest`, `container.platforms`, `smoke`, `trust`, and `source.commit`
-when available. MCP does not run smoke tests, pull images, or start containers;
-it only surfaces metadata that local TAFFISH and the Hub/index have already
-recorded.
+Copy section names from the running server’s reference. If the section below is missing from your build, omit `section` and page through the topic.
 
-Install and uninstall planning:
+For example, to check a required positional argument such as `::$1::`, pass this to `taffish_get_help`:
 
-| Tool | Purpose |
-| --- | --- |
-| `taffish_install_app` | Install apps or commands from the local index. Defaults to `dryRun=true` for safety. |
-| `taffish_uninstall_app` | Uninstall local apps or commands. Defaults to `dryRun=true` for safety. |
-| `taffish_check_outdated` | Compare local Hub installs with the current local index and report upgrade candidates without installing them. |
-| `taffish_plan_install_all` | Plan a batch `taf install --all` operation, optionally limited to tools or flows. |
-| `taffish_plan_upgrade` | Plan upgrades for locally installed Hub apps. Mutating CLI upgrades still require explicit user confirmation outside MCP. |
-| `taffish_plan_prune` | In 0.11.0, plan removal of reliably older same-source versions only when the index recommendation is installed and verified. It does not remove anything. |
+```json
+{"topic":"arguments","section":"Required Positional Arguments","limit":256}
+```
 
-The maintenance planners remain read-only. There is no MCP `install --repair`
-tool or argument; explicit repair is a separate CLI operation. This does not
-remove existing local write tools such as `taffish_update_index`. The built-in
-English/Chinese setting affects human help, not MCP tool names or protocol data.
+`taffish_get_help` counts `offset`, `limit` and `nextOffset` in characters. Keep the same topic and section. Pass each `nextOffset` as `offset` until it returns `null`. For a short pipeline example use `topic=flow` and `section=Quick start`. Other topics include `language`, `project-spec`, `shell` and `containers`.
 
-Project work:
+Source and file compiler tools accept up to 1 MiB of UTF-8 source text per call. App and project inspection and usage summaries accept `helpMaxBytes`. Only `taffish_inspect_project` also accepts `releaseMaxBytes`. Both limits count UTF-8 bytes and default to 262144 each. Pass a nonnegative JSON integer. Zero returns empty text.
 
-| Tool | Purpose |
-| --- | --- |
-| `taffish_create_project` | Create a new TAFFISH app project in the current working directory. This writes files. |
-| `taffish_check_project` | Check the current TAFFISH app project. Read-only. |
-| `taffish_inspect_project` | Inspect the current project manifest, `src/main.taf` summary, `docs/help.md`, `release.md`, and local artifacts. Read-only. |
-| `taffish_summarize_project_usage` | Return AI-oriented usage data for the current project: command, args, help, containers, dependencies, smoke metadata, and local trust notes. Read-only. |
-| `taffish_compile_project` | Compile the current project and return generated shell. It does not execute it. |
-| `taffish_build_project` | Build the current project command wrapper. Container image builds are intentionally not exposed. |
-
-`taffish_compile_project` also accepts explicit backend selection for generic
-container tags. This keeps AI-assisted compile previews consistent with
-installed `taf-*` commands and local `taffish` compilation.
-
-## Resources
-
-`taffish-mcp` exposes selected read-only resources:
-
-| URI | Content |
-| --- | --- |
-| `taffish://config` | Effective TAFFISH runtime configuration. |
-| `taffish://index/summary` | Summary of the local TAFFISH index. |
-| `taffish://installed` | Installed TAFFISH apps and commands. |
-| `taffish://history` | Recent local TAFFISH execution history. |
-| `taffish://project/current/taffish.toml` | Current project manifest, if the working directory is inside a TAFFISH project. |
-| `taffish://project/current/src/main.taf` | Current project main `.taf` script, if available. |
-| `taffish://project/current/docs/help.md` | Current project help document, if available. |
-| `taffish://project/current/release.md` | Current project release notes draft, if available. |
-| `taffish://project/current/summary` | Structured summary of the current TAFFISH project. |
-| `taffish://docs/taf-language` | Local TAFFISH language documentation when a source checkout is available. |
-| `taffish://docs/project` | Local TAFFISH project documentation when a source checkout is available. |
-| `taffish://mcp/help` | Summary of TAFFISH MCP tools, resources, and safe usage. |
-| `taffish://mcp/tools` | Machine-readable MCP tool schemas exposed by the server. |
-| `taffish://mcp/tool-groups` | Concise grouping and intended use of MCP tools. |
-| `taffish://mcp/safety` | Safety policy and boundaries for TAFFISH MCP tools. |
-| `taffish://compiler/help` | How to use source/file compiler tools exposed by TAFFISH MCP. |
-| `taffish://language/taf-examples` | Small TAF examples useful for AI clients. |
-| `taffish://hub/install-model` | How TAFFISH MCP treats index, install, uninstall, and local commands. |
-| `taffish://mcp/app-inspection-model` | How AI clients should inspect, understand, and safely compile taf-app invocations. |
-| `taffish://mcp/project-inspection-model` | How AI clients should inspect, debug, and safely compile current TAFFISH projects. |
-
-For local documentation resources, set `TAFFISH_SOURCE_DIR` to a TAFFISH source
-checkout if the client is not launched from that checkout.
+Read `taffish://mcp/tools` for schemas and `taffish://mcp/safety` for permissions. `taffish://installed`, `taffish://index/summary` and `taffish://project/current/summary` cover local installations, the Index and the current project. They may contain private details.
 
 ## Prompts
 
-The server also provides reusable prompts for common TAFFISH work:
+Use `prompts/list` to discover templates and `prompts/get` to retrieve one. Try `inspect-taffish-app` for an App, `explain-taf-source` for source or `debug-taffish-project` for troubleshooting. `prepare-taffish-publish` guides prepublication checks only. Prompts grant no write or execution permissions.
 
-| Prompt | Purpose |
-| --- | --- |
-| `create-taffish-tool` | Guide wrapping one bioinformatics command as a TAFFISH tool project. |
-| `create-taffish-flow` | Guide composing installed TAFFISH apps into a flow project. |
-| `debug-taffish-project` | Analyze a TAFFISH project using project checks and source files before suggesting fixes. |
-| `explain-taf-script` | Explain a TAF script in terms of tags, arguments, containers, and dependencies. |
-| `explain-taf-source` | Explain a TAF source string or local `.taf` path through validate/summarize/compile helpers. |
-| `write-safe-taf-source` | Draft TAF source and validate or compile it without executing generated shell. |
-| `inspect-taffish-app` | Inspect an indexed or installed taf-app before suggesting usage, install, or flow composition. |
-| `prepare-taffish-publish` | Prepare a project for publishing without running `taf publish`. |
+<a id="typical-workflows"></a>
 
-## Safety Model
+## From local help to a call preview
 
-The MCP interface is deliberately narrow.
+### 1. Identify the installed version
 
-It does not expose:
+Pass the following to both `taffish_locate_app` and `taffish_get_app_interface`:
 
-- `taf run`
-- `taf publish`
-- container image builds
-- direct shell execution
-- arbitrary file deletion
-- arbitrary command execution
+```json
+{"target":"scanpy","version":"1.13.1-r1","scope":"user"}
+```
 
-TAF source/file compiler tools are read-only. They may parse, validate,
-summarize, or compile source to shell text, but they do not execute the compiled
-shell.
+The first locates the installation. The second reads its active `help-v1` description offline, even without writable temporary storage. Check `version_id` and `app.version`. Query `scope: "system"` separately for shared installations, even if the service itself comes from a shared directory. In `taffish_get_app_info`, `record.interface` is the local Index recommendation. It cannot confirm installation or activation. Before attributing a commit to a local App, check `trust.origin_kind` and `trust.source_commit_verified` in `taffish_inspect_app`.
 
-Some tools still write local files when explicitly called, such as
-`taffish_update_index`, `taffish_create_project`, and `taffish_build_project`.
-Install and uninstall tools default to `dryRun=true`. An AI client should still
-ask for user confirmation before calling write-capable tools.
+Keep the packaging revision (`-rN`). Alternatively, use the returned `artifact_name` as `target` and omit `version`. One leading lowercase `v` in `version` is stripped as a tag prefix. If the actual version ID is `v1.2.3-r1`, send `vv1.2.3-r1`.
 
-## Typical Workflows
+### 2. Find an entry and a parameter
 
-Inspect the local setup:
+Continue with `taffish_get_app_interface`. Keep `target`, scope and version, and pass back `interfaceSha256` and `provenanceSha256` to pin the description and its source evidence. This lookup tool rejects a field named `appRef`.
 
-1. Call `taffish_check_environment`.
-2. Read `taffish://config`.
-3. If needed, call `taffish_get_config_paths`.
+1. Choose `entry` from `entries[].id`. Only a declared `#main` can be the default. If this version returns `#datasets`, select it to list scenarios and parameters. Use each complete ID or key, even if it exceeds 512 characters.
+2. Copy `scenarios[].key` and `parameters[].id`. Add `"scenario":"list"` and `"parameter":"listDatasets"` to check the switch, rules and expected results for this use. A parameter-only lookup omits the scenario. Check types, defaults and rules to determine required inputs. `common` highlights frequent inputs.
+3. Repeat the original selectors and digests on the same connection. Pass `nextOffset` and `nextCursor` as `offset` and `cursor` until `nextCursor=null`. A `fragment` can advance the cursor without changing the offset. Join all fragments of that page in order and verify `frameSha256` over the combined UTF-8 bytes before parsing. Drop `queryId`, `cursor` and `offset` when changing the selection or restarting an expired query.
 
-Search and explain an app:
+### 3. Preview the combination
 
-1. Call `taffish_update_index` if the index is missing or stale.
-2. Call `taffish_search_apps`.
-3. Call `taffish_resolve_app` for the selected app.
-4. Call `taffish_summarize_app_usage` for command, args, help, containers, and dependencies.
-5. Check the returned smoke/trust fields before recommending a containerized app in a reproducible workflow.
-6. Use `taffish_inspect_app` when raw `taffish.toml`, `src/main.taf`, or `docs/help.md` context is needed.
-7. Use `taffish_compile_app_invocation` to validate candidate arguments without running the app.
-8. Pass `containerBackend` when the user needs a specific Docker, Podman, or Apptainer compile preview.
+If your installation returned that entry and scenario, replace both digest placeholders with values from **the same local lookup**. Confirm `appRef` and `scope` before passing this to `taffish_plan_invocation`:
 
-Debug a project:
+```json
+{
+  "kind": "app",
+  "appRef": "taf-scanpy-v1.13.1-r1",
+  "scope": "user",
+  "interfaceSha256": "<interfaceSha256>",
+  "provenanceSha256": "<provenanceSha256>",
+  "entry": "#datasets",
+  "scenario": "list",
+  "values": {"listDatasets": true}
+}
+```
 
-1. Call `taffish_inspect_project`.
-2. Read `taffish://project/current/taffish.toml`.
-3. Read `taffish://project/current/src/main.taf`.
-4. Read `taffish://project/current/docs/help.md` or `taffish://project/current/release.md` when relevant.
-5. Call `taffish_check_project` for strict validation.
-6. For containerized projects, review `[smoke]` metadata in the project summary and replace any placeholder before publishing.
-7. Call `taffish_compile_project` to review generated shell without executing it. Pass `containerBackend` when backend-specific container code matters.
-8. Suggest minimal changes before editing files.
+`--list-datasets` is the CLI option. `listDatasets` is the parameter ID. Do not send `{"--list-datasets":"true"}` or use `args` for an App plan. Preserve types, including `0` and `false`. Omit unspecified inputs. Examples are not automatic defaults.
 
-Prepare a project for publish:
+Read the outer `status` and `executionEligible` in `structuredContent`. A valid preview may omit `ok`. Even `isError=false` can accompany missing inputs or invalid values.
 
-1. Call `taffish_summarize_project_usage`.
-2. Call `taffish_inspect_project` to review manifest, source, help, release notes, artifacts, Dockerfile, and workflow state.
-3. Call `taffish_check_project`.
-4. Call `taffish_build_project` only if the user approves local writes.
-5. Do not run `taf publish` through MCP.
+- If `binding` is present, check `binding.diagnostics` and `binding.assessment.effects`. Otherwise read `diagnostics` and any `assessment.effects` directly on the result. Missing fields leave risks such as overwriting files unresolved.
+- For this example expect `argv` to be `["taf-scanpy-v1.13.1-r1","scanpy-prepare-datasets","--list-datasets"]` with `executed=false`. The first word of `binding.argv` is the description's `taf-scanpy`. Never join `argv` with spaces to make a shell command.
+- `preview_only` grants no execution permission. Supplying `context`, even `{}`, also limits the call to a preview.
 
-Inspect a TAF source file:
+### 4. Check a wrapper, script or Flow separately
 
-1. Call `taffish_validate_file`.
-2. Call `taffish_summarize_file` to explain the structure.
-3. Call `taffish_compile_file` if shell output is needed for review.
-4. Review the generated shell without executing it.
+- For a wrapper preview, pass the same `target`, version and scope plus `"args":["scanpy-prepare-datasets","--list-datasets"]` to `taffish_compile_app_invocation`. It needs a matching local Index record and installed source. Success means `compiled=true`, `executed=false` and `app_option_validity=unknown`. It cannot overturn a failed parameter check.
+- Check drafts with `taffish_validate_source` and `taffish_compile_source`. Read `structuredContent.ok`, the error message and any `error.hint`. For example, `cat ::$1::` under `<taffish>` fails validation without the first value. With `"args":["demo reads.txt"]` it compiles to `cat demo reads.txt`, where the shell splits the filename. See the [TAF tutorial](taf-script-tutorial.en.md).
+- In `taffish_inspect_project`, confirm `project.ok` before treating `paths.main_file` as the entry. If the check fails, inspect `[package].main` in `taffish.toml`. The resource `taffish://project/current/src/main.taf` always refers to that literal path.
+- For a saved script or project, use `taffish_plan_invocation` with `kind: "file"` and `path`, or `kind: "project"` and `startDir`. `args` is a string array. Declare files in `inputs` and `outputs`. Set `stdin` to an input file or omit it for EOF. Protocol input is never passed through.
+
+**Trace a Flow without running it.**
+
+1. Pass `path` to `taffish_summarize_file` or `source` to `taffish_summarize_source`. Read `flow.issues`, then each step’s `streams` and ordered `redirects`. In `a | b < file`, `b` reads the file. For `shell=partial` or `streams=null`, check the compiled shell before inferring where data goes.
+2. Repeat with `step: 1` for the first inline call in source order. Check `flow.child.status` and the selected version before passing `flow.child.help_query` to `taffish_get_app_interface`. In `classic`, a `userHome` or `systemHome` override applies to that summary alone. Follow up on a server configured for the same installation root.
+3. For a declared slot, query the parent entry, scenario, digests and `slot`. If `slotResolution.helpResolved` is true, send `slotResolution.helpQuery` unchanged for child help. Add the returned `trail`, child scenario and slot name only when looking up another slot. Parent previews and child help leave actual forwarding and data flow unverified.
+
+<a id="safety-model"></a>
+
+## When to request a run
+
+Stop here for a usage question. If execution is necessary, read the [security model](security-model.en.md) and [client setup](mcp-clients.en.md). Stay read-only if the assistant or another connection could change approval records, trusted programs or policy, or run arbitrary commands under the same account. Independent approval cannot be guaranteed in that situation.
+
+A trusted operator configures a separate `execute` connection:
+
+- Set `TAFFISH_MCP_RUNNER` to the absolute path of the same trusted executable that launches the service. The last path component must be `taffish-mcp` or begin with `taffish-mcp-`. This applies to the link name when using a symlink. A separate copy fails even with identical bytes.
+- Set `TAFFISH_MCP_ENGINE` to an absolute path to the local engine. The filename must be `docker` or, on Linux only, `podman`. Check the engine with `taffish_check_execution` even if `execution_enabled=true`.
+- Set `TAFFISH_MCP_STATE` to the canonical absolute path of an existing directory owned by the server account with permissions exactly `0700`. The state directory and workspace must be distinct, and neither may contain the other.
+- Use a local Unix socket for Docker. Leave `DOCKER_HOST`, `DOCKER_CONTEXT`, `CONTAINER_HOST` and `CONTAINER_CONNECTION` unset or empty in the server environment.
+- Set either `TAFFISH_MCP_IMAGE` to one approved full local image ID or `TAFFISH_MCP_IMAGES` to a comma-separated list of 1–64 distinct IDs. Undeclared images require the single fixed ID. The image must provide `/bin/sh`, `ln`, `wc` and `cat` and have no implicit volumes. A declared image also needs an empty or unset `Config.Entrypoint`.
+
+Each run uses one image without network access, image pulls or host project or home mounts. Inputs are read-only copies of regular files with a single hard link. Directory trees, nested containers and Apptainer execution are unsupported.
+
+Use filenames such as `reads.fastq` for inputs and outputs, without directories such as `data/`. Each name must be 1–128 characters long and start with an ASCII letter, digit or underscore. Subsequent characters may also include spaces, periods, plus signs and hyphens. Inputs and outputs together must fit within `maxFiles` and have distinct names ignoring case. If supplied, `stdin` must match a declared input name exactly, including case.
+
+For Apps, only `help-v1` entries with `dispatch=program` can reach review. `host` and `flow` entries are preview-only. By default the runner also requires an installed tool with a known source commit and a single matching declared image. Files, local projects, program entries in installed Flow packages and Apps without a source commit or declared image also require `TAFFISH_MCP_ALLOW_CODE=1` at trusted startup. This does not bypass dispatch restrictions, other checks or approval.
+
+### From review request to receipt
+
+1. On the `execute` connection call `taffish_check_execution` with `{}`. `disabled` means no execution interface. For `blocked` see `issues[].next`. `checked` covers preliminary checks only. `needs_plan` defers image verification to a specific plan. Recheck the installation and description, then replan **on this connection**. `resources` can only lower the default limits or those set by `TAFFISH_MCP_LIMITS`.
+2. Proceed only with `executionEligible=true`. Pass `planId` to `taffish_get_plan_summary` to check the frozen version, arguments, input digests, image, outputs, limits and expiry. Send the original `planId` and `requestKey` to `taffish_request_run_review`. This only requests review. Stay connected. The service keeps the latest 16 plans for up to ten minutes from issuance. Requesting review never extends the deadline.
+3. **The user personally** sets the same `TAFFISH_MCP_RUNNER` and `TAFFISH_MCP_STATE` in an independent terminal in the same workspace and replaces the placeholder with the verified plan ID. Check the entire program, inputs, outputs and limits. Type the requested digest prefix only to approve. Any other response declines. Neither an assistant, automation nor a client confirmation can approve on the user's behalf.
+
+```sh
+"$TAFFISH_MCP_RUNNER" approve REPLACE_WITH_PLAN_ID
+```
+
+4. Call `taffish_get_run_result` with `requestKey`. While `executionStatus=awaiting_approval`, wait if `approvalStatus=pending`. Only when `approved` may the client pass the original pair to `taffish_start_approved_run`. Stop on denial. A plan starts at most once. Never poll with the legacy `taffish_run_plan`: after approval it can launch the job.
+5. Query the receipt with either `runId` or `requestKey`. Check `executionStatus`, `exitCode` and `artifactStatus` separately, then inspect `resultDirectory` and `stderrPath`. A zero exit may still leave missing files. Review the contents even when collection succeeds. Each state directory allows one active run. Retain the last receipt referenced by `active.json`. Removing it can block the next launch.
 
 ## Troubleshooting
 
-If the MCP client cannot start the server, first verify the command directly:
+- **Cannot find the installation** — `unavailable/not-installed` applies to one scope and version. `invalid/installation` indicates inconsistent installation evidence. For `unavailable/inspection-failed`, check scope, read access and local probe restrictions. An incomplete check cannot establish absence or damage.
+- **Missing description:** inspect `reason`, `issue`, `location` and `detail`. If a matching local Index entry exists, try `taffish_summarize_app_usage`. Unless `main_analysis.status` is `complete`, an empty argument list cannot rule out required inputs. Never borrow options from another version. Updating a description or repairing an installation needs separate authorization. See the [App interface guide](app-interfaces.en.md).
+- **Changes or disconnection** — Cursors cannot cross connections. Repeat lookup, planning and approval after changes to inputs, source, digests, image or policy. A disconnection during a run triggers a cancellation attempt. Reconnect and check the receipt first. For `unknown`, have an operator confirm that the process and container stopped. Never retry automatically.
 
-```sh
-taffish-mcp --version
-```
+## Current boundaries
 
-If this command works but the client still does not list TAFFISH tools, restart
-the AI client or reload MCP servers. Some clients do not pick up changed MCP
-configuration until their MCP layer is restarted.
+Read-only access can still expose local files and history. Limit account permissions and protect private paths, credentials and data. Treat help, logs and output as untrusted data. MCP offers no direct `taf run`, `taf publish`, arbitrary host shell, image build or push. Inspection and recorded smoke or trust metadata cannot verify a new run.
 
-If resources such as `taffish://index/summary` fail, run:
-
-```sh
-taf update
-```
-
-If local documentation resources are unavailable, launch the client from a
-TAFFISH source checkout or set:
-
-```sh
-export TAFFISH_SOURCE_DIR=/path/to/taffish
-```
-
-## Current Boundaries
-
-`taffish-mcp` is not a replacement for human review, `taf publish`, or app
-runtime testing. It is best treated as a structured assistant interface for
-inspection, explanation, planning, and low-risk project maintenance.
+[Documentation home](../README.md) · [中文](../zh/taffish-mcp.cn.md)

@@ -1,15 +1,18 @@
 # 什么是 TAFFISH
 
-TAFFISH 把生物信息学工具和轻量流程封装成带版本号的 shell 命令。例如，脚本中写明
-`taf-augustus-v3.5.0-r1`，调用的就是 AUGUSTUS 3.5.0 的第 1 个 TAFFISH 打包版本，
-即使本机还装有其他版本也不会切换。这是命令级可复现的一个例子：命令选用同一个软件包版本，
-分析结果仍取决于输入数据和参数。
+[English](../en/taffish.en.md) | [中文](taffish.cn.md)
 
-TAFFISH 提供三个用途不同的命令：
+TAFFISH 把生物信息学工具和轻量流程封装成带版本号的 shell 命令。例如，`taf-fastqc-v0.12.1-r1`
+固定使用 FastQC 0.12.1 的第 1 个 TAFFISH 包装修订。升级到其他修订后，只要保留这版安装，
+旧脚本仍可调用它。结果能否重现还取决于输入、参数、数据库、运行环境等条件。
 
-- `taf` 用来从 TAFFISH Hub 查找和安装 app。app 作者也用它创建、检查、构建和发布项目。
-- `taffish` 把描述工具或流程运行方式的 `.taf` 文件编译成 POSIX shell 脚本。
-- `taffish-mcp` 通过标准输入输出为 AI 客户端提供 MCP 接口，可查看 app、检查项目，但不能运行或发布 app。
+**适用版本为 TAFFISH 0.13.0。** 请用 `taf --version` 核对本机版本，并查阅 [Core 发布页](https://github.com/taffish/taffish/releases)。仍在使用 0.12.0 时，请参阅[对应文档](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
+
+三个命令各有分工：
+
+- `taf` 查找和安装 App，也用于创建、检查、运行、构建和发布项目。
+- `taffish` 把 `.taf` 源码编译成可检查的 POSIX shell 脚本。
+- `taffish-mcp` 通过标准输入输出向 AI 客户端提供本机查询和规划。默认允许管理写入，关闭执行。
 
 ## 目录
 
@@ -37,7 +40,7 @@ TAFFISH 的目标不是替代 shell、容器、包管理器或 workflow engine�
 - 每个 app 有明确的名称、版本、release 和命令名。
 - 每个 app 的运行逻辑写在 `.taf` 文件里。
 - 每个 app 可以选择绑定容器镜像。
-- 每个 app 可以被构建成版本化命令，例如 `taf-blast-v2.16.0-r1`。
+- 每个 app 可以被构建成版本化命令，例如 `taf-blast-v2.17.0-r1`。
 - 每个 app 可以被 TAFFISH Hub 索引，并通过 `taf update` / `taf install` 安装。
 - flow app 可以声明并调用其他 taf app，完成轻量组合。
 
@@ -46,83 +49,28 @@ TAFFISH 不是通用工作流引擎。Nextflow、Snakemake 等系统仍可负责
 
 ## 安装
 
-以下在线安装器安装 0.12.0。本地或离线安装见[快速开始](quick-start.cn.md#本地与离线安装)。
-
-公开的 `taffish/taffish` 仓库现在提供 TAFFISH 开源实现、安装器、源码树构建文档和二进制 release 载荷。用户安装推荐使用该仓库中的权威安装器：
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sh -s -- --user
-```
-
-系统安装：
+首次使用请按[快速开始：安装](quick-start.cn.md#install)选择平台、来源和安装范围，
+配置 `PATH` 并核对程序来源。升级或回退前先看[迁移检查](quick-start.cn.md#migration)，
+尤其要检查共享历史文件和个人命令目录的符号链接。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sudo sh -s -- --system
-```
-
-固定安装某个版本：
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sh -s -- --version X.Y.Z --user
-```
-
-请把 `X.Y.Z` 替换为要安装的已发布版本。
-
-中国大陆用户可以使用 Gitee 安装器，减少安装阶段对 GitHub raw content 的依赖，
-并初始化中国镜像配置：
-
-```sh
-curl -fsSL https://gitee.com/taffish-org/taffish/raw/main/install/install-taffish.gitee.sh | sh -s -- --user
-```
-
-用户级安装后，先按[设置命令路径](quick-start.cn.md#设置命令路径)把核心命令和 app 命令
-所在的目录加入 `PATH`，再检查实际使用的版本和环境：
-
-```sh
+command -v taf
+command -v taffish
+command -v taffish-mcp
 taf --version
 taffish --version
 taffish-mcp --version
 taf doctor --user
 ```
 
-安装后会得到三个命令：
+三个命令应来自同一套安装。同一版本可能有多个构建，必要时对照安装收据核实。
+运行预构建程序无需另装 Lisp；`taf doctor` 列出的工具由不同任务使用，不必全部装齐。
 
-```text
-taffish
-taf
-taffish-mcp
-```
-
-安装器还会把 shell 自动补全文件和 Vim 语法文件复制到 TAFFISH home。
-用户级安装时通常位于 `~/.local/share/taffish/share/completions` 和
-`~/.local/share/taffish/share/vim`。
-
-| 项目 | 用户级安装 | 系统级安装 |
+| 默认位置 | 个人安装 | 系统安装 |
 | --- | --- | --- |
 | 核心命令 | `~/.local/bin` | `/usr/local/bin` |
-| 已安装的 `taf-*` 命令 | `~/.local/share/taffish/bin` | `/usr/local/bin` |
-| TAFFISH home | `~/.local/share/taffish` | `/opt/taffish` |
-
-在线安装会尝试初始化与安装方式匹配的作用域并更新其 index。如果网络不可用，
-安装器会给出警告，但不会回滚已经安装的二进制文件。它只复制 shell 和编辑器
-集成文件，不会直接修改个人或全局启动配置。
-
-`taf doctor` 会报告不同工作流使用的工具；运行预构建命令并不要求装齐报告中的
-所有工具。
-
-从 [0.12.0](https://github.com/taffish/taffish/releases/tag/v0.12.0) 开始，
-三个命令放在同一个平台归档中分发：
-
-- macOS 15 及以上、Apple Silicon：使用 `.tar.xz` 归档，由系统 `tar` 解包。
-  这些官方 SBCL 二进制不需要另装 Lisp 或 Homebrew `zstd`。从 0.11.0 升级时，
-  请保留 `zstd` 直到升级完成，因为安装器会先运行旧命令。
-- Linux x86_64、glibc 环境：使用 `.tar.gz` 归档，需要 `tar` 和 `gzip`。
-  运行官方二进制不需要安装或购买 LispWorks。安装时需要阅读并接受随包提供的
-  运行时条款；无人值守安装可在阅读后使用 `--accept-runtime-license`。
-
-本地/离线安装、Gitee 归档分片、校验和运行时许可见 [0.12.0 安装指南](https://github.com/taffish/taffish/blob/v0.12.0/install/README-CN.md)。
-其中 `--local` 模式会跳过在线 index 更新。载荷的信任边界见
-[安全模型](security-model.cn.md#release-载荷完整性)。
+| App 命令 | `~/.local/share/taffish/bin` | `/usr/local/bin` |
+| 数据目录 | `~/.local/share/taffish` | `/opt/taffish` |
 
 ## 用户级与系统级作用域
 
@@ -130,25 +78,18 @@ TAFFISH 把用户级状态和系统级状态彼此分开。支持作用域的 `t
 `--user` / `-u` 与 `--system` / `-s`，并且每次调用都默认使用用户级作用域。
 把核心二进制安装到系统目录，并不会让后续命令自动使用系统级状态。
 
-典型个人初始化：
+在个人范围和共享范围分别查看已有安装：
 
 ```sh
-taf doctor --init --user
-taf update --user
-taf install --user fastqc
-```
-
-典型管理员操作：
-
-```sh
-sudo taf doctor --init --system
-sudo taf update --system
-sudo taf install --system fastqc
+taf list --user
 taf list --system
 ```
 
-写入系统级状态的命令应使用 `sudo`；`taf search --system`、
-`taf list --system`、`taf which --system` 等只读命令通常不需要。共享工作站、
+`taf doctor --init` 会补建所选范围缺少的目录。管理系统级 App 时，从 `taf update` 到安装、
+预演、执行和核对结果都要使用 `--system`。
+
+写入系统级状态需要相应权限。查询时通常不必提权，例如 `taf search --system fastqc`、
+`taf list --system` 和 `taf which --system fastqc 0.12.1-r1`。共享工作站、
 服务器、HPC 登录节点、全局补全、配置继承、升级与卸载的完整说明见
 [TAFFISH 系统管理指南](system-administration.cn.md)。
 
@@ -163,7 +104,7 @@ taffish path/to/main.taf [ARGS...]
 也可以从标准输入读取：
 
 ```sh
-cat path/to/main.taf | taffish --
+taffish -- < path/to/main.taf
 ```
 
 查看版本和帮助：
@@ -236,7 +177,7 @@ TAFFISH 使用 `::...::` 表示参数插槽。编译时，插槽会根据传入�
 
 ```taf
 <shell>
-echo "input: ::input::"
+echo "input: ::!(--/-i)input::"
 echo "name: ::(--/-n)name=world::"
 ```
 
@@ -250,10 +191,13 @@ ARGS
 
 RUN
 <shell>
-my-tool --input ::input:: --threads ::threads::
+my-tool --input "::input::" --threads "::threads::"
 ```
 
 `ARGS` 中每个 `<...>` 子标签声明一个参数。子标签下面的正文是默认值；如果用户传入了对应参数，用户输入会覆盖默认值。
+
+标量按原文替换。示例中的引号可保留可信路径中的普通空格，不能转义任意 shell 字符。
+先检查生成的脚本；`sh -n` 只能检查语法，不验证命令行为。
 
 ### 参数 DSL
 
@@ -275,7 +219,7 @@ $1                   positional argument
 - `?` 表示布尔 flag。出现时在参数绑定中为真，未出现时为空或类似 false 的空值；不要依赖固定的
   `true` / `false` 文本输出。
 - `=` 表示默认值。
-- `$1`、`$2` 表示从用户输入中读取的位置参数。
+- `::$1::`、`::$2::` 表示从用户输入中读取的位置参数。
 - `--` 可以自动展开成长参数名，例如 `(--/-)name` 对应 `--name` 和 `-n`。
 - `-` 可以自动展开成短参数名，例如 `(--/-)threads` 对应 `--threads` 和 `-t`。
 
@@ -328,7 +272,7 @@ ARGS
 
 RUN
 <taffish>
-[[taf: taf-blast-v2.16.0-r1 blastn -db ::db:: -query ::query:: -outfmt ::outfmt:: ::(@:)blast-step::]]
+[[taf: taf-blast-v2.17.0-r1 blastn -db ::db:: -query ::query:: -outfmt ::outfmt:: ::(@:)blast-step::]]
 ```
 
 这里 `blast-step` 不是一个普通字符串参数，而是一个命名 step 参数槽。正式 flow 中推荐让它默认
@@ -432,23 +376,23 @@ pwd
 `<container:IMAGE>` 表示用可用的容器后端运行下面的 shell。`container` 是泛化后端，会根据环境选择 `apptainer`、`podman` 或 `docker`。
 
 ```taf
-<container:ghcr.io/taffish/blast:2.16.0>
-blastp -query ::query:: -db ::db::
+<container:ghcr.io/taffish/fastqc:0.12.1-r1>
+fastqc --version
 ```
 
 简化后的编译形态：
 
 ```sh
 # 选择一个 backend，例如 podman
-podman pull ghcr.io/taffish/blast:2.16.0
+podman image exists ghcr.io/taffish/fastqc:0.12.1-r1 || podman pull ghcr.io/taffish/fastqc:0.12.1-r1
 podman run --rm -i \
   -w "$PWD" \
   -v "$HOME:$HOME" \
   -v "$PWD:$PWD" \
   -e "HOME=$HOME" \
   -e "USER=$USER" \
-  ghcr.io/taffish/blast:2.16.0 \
-  blastp -query "$query" -db "$db"
+ghcr.io/taffish/fastqc:0.12.1-r1 \
+  fastqc --version
 ```
 
 Docker、Podman 和 Apptainer 的具体命令会不同，但重要模型是一致的：
@@ -470,14 +414,14 @@ Docker、Podman 和 Apptainer 的具体命令会不同，但重要模型是一�
 也可以明确指定后端：
 
 ```taf
-<docker:ghcr.io/taffish/blast:2.16.0>
-blastp -query ::query:: -db ::db::
+<docker:ghcr.io/taffish/fastqc:0.12.1-r1>
+fastqc --version
 ```
 
-可用后端由运行环境决定。`taf run` 可以用 `--backend` 强制选择：
+对使用通用标签的 FastQC 包装项目，可以在运行时指定后端：
 
 ```sh
-taf run --backend docker -- --query test.fa --db nr
+taf run --backend docker -- --version
 ```
 
 `--backend` 只会强制泛化容器标签，例如 `<container:...>` 或 `<taf-app:container:...>`。如果标签已经明确写成 `<docker:...>`、`<podman:...>`、`<taf-app:docker:...>` 或 `<taf-app:podman:...>`，TAFFISH 会尊重标签中的显式后端。
@@ -495,8 +439,7 @@ TAFFISH_CONTAINER_BACKEND=podman taf-my-tool-v0.1.0-r1 --compile [ARGS...]
 `<apptainer:...>` 标签。使用 `taf run` 时，`--backend` 的优先级高于
 `TAFFISH_CONTAINER_BACKEND`。
 
-TAFFISH `0.9.0` 增加了容器标签内部的结构化 backend-specific runtime 参数。
-它们写在 `$` 后面的 `@[target: args]` block 中：
+应用本身的后端参数写在标签的 `$` 后。多个匹配的 `@[target: args]` 块按源码顺序追加：
 
 ```taf
 <container:ghcr.io/taffish/my-tool:1.0.0-r1$@[all: --network host][docker/podman: --security-opt=label=disable]>
@@ -524,14 +467,14 @@ TAFFISH_APPTAINER_RUN_ARGS="--bind /scratch:/scratch" taf-my-tool ...
 这些变量用于单次运行、机器、集群、平台或站点策略。它们会追加 backend-specific
 runtime 参数，但不会修改 app 源码。
 
-本地测试未发布镜像时，构建镜像和运行项目应使用一致后端：
+项目已声明镜像和 Dockerfile 时，使用同一后端构建和测试本地镜像。这里假设包装命令会转发 `--help`：
 
 ```sh
 taf build --image --backend docker
 taf run --backend docker -- --help
 ```
 
-如果这个 app 只适合某个后端，或者本地镜像只存在于某个后端，可以在 `src/main.taf` 里把泛化标签改成显式标签：
+若只是本地镜像存在于特定引擎，请用上述选项或环境变量。仅当 App 确实依赖特定后端时，才在源码中指定：
 
 ```taf
 <taf-app:podman:ghcr.io/taffish/my-tool:0.1.0-r1>
@@ -544,7 +487,7 @@ my-tool --help
 
 ```taf
 <taffish>
-[[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]]
+[[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]] || exit 1
 [[taf: taf-multiqc-v1.35-r2 multiqc .]]
 ```
 
@@ -554,23 +497,23 @@ my-tool --help
 [[taf: taf-command args...]]
 ```
 
-运行生成的 flow 时，先预编译子命令，再执行 block 正文；仅编译父 flow 不会运行
-分析。在 0.11.0 中，从源码编译的内联调用，其开始和结束标记必须直接写在源码中，
-不能由参数替换生成。这不是对原始 shell 文本的转义。
+运行生成的 Flow 时，子命令先在该块的前置部分编译，再执行块正文。仅编译父 Flow
+不会运行分析。内联调用须写在一行，起止标记来自源码，参数值不能创建或结束调用。
+管道和重定向放在 `]]` 外；这条解析规则不会转义 shell 文本。
 
 在正式 flow 中，`[[taf: ...]]` 应写在真正执行该工具的代码位置。不要把所有 taf 依赖集中
 放在文件开头的 dummy block 或 `if false` 中，再通过变量、裸 wrapper 或生成脚本间接运行。
 除少量 shell/coreutils 通用命令外，非 shell 原生的生信、统计、绘图、数据库和模型相关
 命令都应通过显式版本化的 taf app 调用。
 
-简化后的编译形态：
+子命令编译成功后，还要处理运行时的失败。下方简化脚本保留了父流程中的 `|| exit 1`，因此 FastQC 失败时不会运行 MultiQC。
 
 ```sh
-taffish_tmpdir=$(mktemp -d)
-taf-fastqc-v0.12.1-r1 --compile fastqc sample.fq > "$taffish_tmpdir/step-1.sh"
-taf-multiqc-v1.35-r2 --compile multiqc . > "$taffish_tmpdir/step-2.sh"
-chmod +x "$taffish_tmpdir"/step-*.sh
-"$taffish_tmpdir/step-1.sh"
+taffish_tmpdir=$(mktemp -d) || exit 1
+taf-fastqc-v0.12.1-r1 --compile fastqc sample.fq > "$taffish_tmpdir/step-1.sh" || exit 1
+taf-multiqc-v1.35-r2 --compile multiqc . > "$taffish_tmpdir/step-2.sh" || exit 1
+chmod +x "$taffish_tmpdir"/step-*.sh || exit 1
+"$taffish_tmpdir/step-1.sh" || exit 1
 "$taffish_tmpdir/step-2.sh"
 ```
 
@@ -583,13 +526,13 @@ echo \[[taf: taf-example arg]]
 
 ### `<taf-app:...>`
 
-`<taf-app:...>` 是 app 项目中常见的顶层标签。`taf new --tool` 生成的工具项目通常会使用它。
+`<taf-app:...>` 是工具项目常用的顶层标签。`taf new my-tool --tool` 会生成使用它的示例。
 
 例如一个容器化 tool app：
 
 ```taf
 <taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --input ::input:: --output ::output::
+my-tool --input "::!(--/-i)input::" --output "::!(--/-o)output::"
 ```
 
 构建后的命令会把 `.taf` 编译为 shell 并执行。用户调用时看到的是普通命令，但内部仍然由 TAFFISH 编译和调度。
@@ -628,8 +571,11 @@ podman run --rm -i \
   my-tool --alpha 1
 ```
 
-因此 `<taf-app:...>` 是面向用户 app 命令的 wrapper，底层仍然使用前面的运行标签。
-它还保留了 `::*ARGV*::`、`--compile` 和包管理集成等 app 命令语义。
+`--help`、`--version` 和 `--compile` 由构建出的启动器处理。开头的 `--` 只结束启动器选项。
+之后，`<taf-app:...>` 会检查收到的第一个参数：去掉首尾空格和制表符后非空且不以 `-`
+开头时，把所有参数用空格连接成命令，替换原正文。例如 `taf-my-tool helper --help`
+运行同一环境中的 `helper`。`command_mode = false` 不能关闭这个行为。
+`::*ARGV*::` 和命令模式都会拼接 shell 文本；父级参数块保留的参数边界可能在子步骤丢失。
 
 ## `taf` CLI
 
@@ -637,167 +583,78 @@ podman run --rm -i \
 
 ### 项目命令
 
-```sh
-taf new APP_NAME
-taf check
-taf compile [ARGS...]
-taf run [ARGS...]
-taf build
-taf publish --help
-```
-
-创建 flow 项目：
+按需要选择一种骨架。默认创建 Flow，普通工具可省略 `--docker`：
 
 ```sh
-taf new my-flow
-```
-
-创建 tool 项目：
-
-```sh
-taf new my-tool --tool
-```
-
-创建带 Dockerfile 和 GitHub Actions 镜像构建 workflow 的 tool 项目：
-
-```sh
+taf new my-flow --flow
 taf new my-tool --tool --docker
 ```
 
-检查项目：
+在已经实现 `--input` 的项目目录中，以下四步分别检查项目、输出 shell、实际运行、构建启动器：
 
 ```sh
 taf check
-```
-
-编译当前项目并打印 shell：
-
-```sh
 taf compile -- --input sample.fa
-```
-
-直接运行当前项目：
-
-```sh
 taf run -- --input sample.fa
-```
-
-构建版本化命令：
-
-```sh
 taf build
 ```
 
-生成的命令位于：
-
-```text
-target/<command-name>-v<version>-r<release>
-```
-
-例如：
-
-```text
-target/taf-my-tool-v0.1.0-r1
-```
-
-`taf new` 会生成一份不纳入 Git 的 `release.md` 草稿。运行 `taf publish --release`
-前先编辑它：第一行用作发布提交的摘要，全文用作 GitHub Release 的发布说明。
+`taf run` 使用工作树，`target/<command>-v<version>-r<release>` 使用构建时冻结的源码和文档。
+修改源码后请重新构建。`taf build` 默认不构建镜像；发布前的准备见[推荐开发流程](#推荐开发流程)。
 
 ### Hub 命令
 
-```sh
-taf update
-taf search KEYWORD
-taf info APP_OR_COMMAND
-taf install APP_OR_COMMAND
-taf outdated
-taf upgrade
-taf prune
-taf uninstall APP_OR_COMMAND
-taf list
-taf which TAF_COMMAND
-```
-
-这些命令默认操作用户级状态。在脚本和管理员 runbook 中应显式使用 `--user`
-或 `--system`；系统级安装核心二进制不会永久记住系统级作用域。修改系统状态的
-命令通常需要 `sudo`，只读的系统级检查通常不需要。
-
-更新本地索引：
+先更新个人索引，再查询本地缓存。若个人目录已安装 FastQC `0.12.1-r1`，请跳过最后一行安装预览。
 
 ```sh
 taf update
-```
-
-搜索在线索引缓存：
-
-```sh
-taf search blast
+taf search fastqc
 taf list --online
+taf info fastqc 0.12.1
+taf install --dry-run fastqc 0.12.1-r1
 ```
 
-安装本地索引缓存推荐的版本：
+不指定版本时使用包的推荐版或命令的默认版。`taf info` 和普通索引安装 `taf install` 接受上游版本：
+按原文精确匹配，选择包装号最大的已收录版本（包括预发布，`r10` 高于 `r2`），找不到就报错。
+如需锁定某次包装，写全 `0.12.1-r1` 或用 `taf-fastqc-v0.12.1-r1`。
+批量安装先检查所有直接目标；后续下载或构建失败时，已装好的项目可能保留。
+
+若使用系统级 Core 和 Apptainer，首次运行前先用个人账号执行 `taf doctor --init --user`，补建个人缓存目录。
+
+以下第一条会实际安装，需要 Git；已安装该版时请跳过。最后三条分别显示包装版本、预览生成的 shell、
+运行 FastQC 查看上游版本。只有最后一条会启动工具，需要容器后端，首次运行可能下载镜像。
 
 ```sh
-taf install blast
-```
-
-安装指定版本：
-
-```sh
-taf install blast 2.16.0-r1
-```
-
-先 dry-run 预览安装全部已索引 app，再按需执行：
-
-```sh
-taf install --all
-taf install --all --tools --yes
-```
-
-用当前本地 index 检查和维护本地已安装 Hub app：
-
-```sh
-taf update
-taf outdated
-taf upgrade
-taf upgrade --yes
-taf prune
-taf prune --yes
-```
-
-`taf outdated` 会报告本地已安装 app 中存在更新 index 版本的项目。`taf upgrade`
-默认只 dry-run，需要 `--yes` 才会修改本地安装。0.11.0 的批量维护以本地 index
-的默认推荐为目标，不会自动降级。`taf prune` 要求该同源目标已安装且通过验证，
-只删除能可靠判定更旧的版本，证据不明时保护相关记录。通过 `taf install --from` 安装的 app 会被视为
-本地/私有安装，不会被公开 index 中的版本静默替换。
-
-安装尚未发布到公开 Hub 的私有/本地 TAFFISH app 项目：
-
-```sh
-taf install --from /path/to/my-private-tool
+taf install fastqc 0.12.1-r1
 taf list
-taf which taf-my-private-tool
+taf which taf-fastqc-v0.12.1-r1
+taf-fastqc-v0.12.1-r1 --version
+taf-fastqc-v0.12.1-r1 --compile --version
+taf-fastqc-v0.12.1-r1 -- --version
 ```
 
-`taf install --from` 会读取本地项目的 `taffish.toml`、检查项目、把当前工作树复制到选定的
-TAFFISH home、构建带版本的 command wrapper，并把安装来源记录为
-`[local-project] <PROJECT-ROOT>`。路径可以是项目根目录，也可以是项目内任意子目录；
-TAFFISH 会向上搜索 `taffish.toml`。它不需要先运行 `taf update`，也不会自动安装依赖。
+`taf-fastqc` 这样的别名指向同一范围和命令目录中已安装的最高版本，不一定是索引推荐版本。
+私有项目可以用 `taf install --from /path/to/my-tool` 安装当前工作树，无需更新索引，
+也不会自动安装依赖。公开索引升级不会自动替换私有安装。
 
-也可以使用命令名：
+维护前，在原安装范围执行 `taf update`，然后按需查询或预演：
 
 ```sh
-taf install taf-blast
-taf install taf-blast v2.16.0-r1
-taf install taf-blast-v2.16.0-r1
+taf outdated --json
+taf upgrade
+taf upgrade --interfaces --all-installed
+taf install --all-installed --repair
+taf prune
+taf uninstall --dry-run fastqc 0.12.1-r1
 ```
 
-卸载和定位：
-
-```sh
-taf uninstall taf-blast
-taf which taf-blast-v2.16.0-r1
-```
+- `taf update` 获取索引并检查可选的 Catalog v2 清单，不批量下载描述或修改已装 App。清单失败时留意警告，索引更新仍可能成功。
+- 安装时按完整包装版选择随包文件、按需下载的独立资料或无推荐。资料被拒绝不会撤销已成功的 App 安装。
+  `taf outdated --json` 分别报告软件和资料状态。`--interfaces` 加 `--yes` 只更新[参数资料](app-interfaces.cn.md)，不重建 App。
+- `taf install --all`、`taf upgrade`、`taf install --all-installed --repair` 和 `taf prune` 默认预演，确认后加 `--yes`。
+  升级不自动降级，清理只移除可判定更旧且已有同源、已验证目标版本的安装。修复可能重建 App。
+- 单独安装、单版修复和卸载要显式加 `--dry-run` 才只预演。修复、卸载和本地定位指定版本时请用完整 ID。
+  更多示例见 [Hub 指南](taffish-hub.cn.md)。
 
 ### 系统命令
 
@@ -807,47 +664,46 @@ taf config
 taf history
 ```
 
-`doctor` 诊断本地环境，只有显式传入 `--init` 才创建缺失的 TAFFISH 目录。
-在 0.11.0 中，`taf doctor index` 和 `taf doctor hub [APP|COMMAND...]` 可离线
-检查缓存或已安装状态。`taf config language en|zh|auto` 设置人类可读输出的语言；
-`auto` 跟随系统区域设置，无法识别时回退到英文。JSON 和 MCP 字段不会被翻译。
+`taf doctor` 诊断环境，`--init` 才会补建目录。`taf doctor index` 和 `taf doctor hub`
+分别离线检查索引与安装。`taf config language zh` 设置人类可读输出，改为 `auto`
+会跟随区域设置，无法识别时回退到英文。JSON 和 MCP 字段不翻译。
 
-`taf history` 显示本地运行历史。在 0.11.0 中，`taf` 和新版 wrapper 追加记录时，与 `taf history --clear` 共用同一把文件锁；只锁历史文件，不影响工具并行运行。写入端等待锁超过 5 秒会跳过本条记录，不改变工具退出码。
+即使使用系统安装的 App，历史默认仍写到个人数据目录下的 `logs/history.jsonl`。
+`taf history --path` 只显示这个默认文件。非空的 `TAF_HISTORY_FILE` 只改变启动器的写入位置，
+不会改变 `taf history` 读取或 `--clear` 清空的文件。
 
-wrapper 默认异步记录：即使还在等锁，调用方也可以在工具结束时读完标准输出和错误输出，历史记录可能稍后才出现。若需在 wrapper 退出前等本次写入尝试结束，可设置 `TAF_HISTORY_MODE=sync`。详见[历史记录规范](https://github.com/taffish/taffish/blob/v0.11.0/docs/standards/zh-CN/history-spec.md)。
+当前写入端与清空操作使用对应文件旁的 `.lock` 文件。它只锁历史操作，工具仍可并行。
+写入等待锁超过 5 秒会跳过本条，不改变工具退出码。启动器默认异步写入，`TAF_HISTORY_MODE=sync`
+会等待写入尝试结束。旧启动器沿用构建时的写法。升级或回退前停下所有共享写入者，包括后台进程，
+逐一核对实际文件和相邻锁文件；不要直接删锁。详见[迁移检查](quick-start.cn.md#migration)。
 
 ## MCP / AI 集成
 
-`taffish-mcp` 是面向 AI 客户端的保守型 MCP stdio server。它提供结构化的
-project、app、Hub、config、history、resource、prompt、验证、编译、摘要、
-smoke/trust 检查和包维护规划操作，不暴露 `taf run`、`taf publish`、容器执行
-或镜像构建动作。
-
-对于 MCP compile 工具，如果 backend 选择很重要，优先显式传入 `containerBackend`。
-如果没有传入这个参数，则会在设置时使用
-`TAFFISH_CONTAINER_BACKEND=apptainer|podman|docker`；显式 `containerBackend`
-始终具有更高优先级。
-
-MCP 客户端配置示例：
+[随包 Skill](agent-skill.cn.md) 可帮助 AI 助手查阅公开资料、整理你提供的记录，不要求先注册 MCP。
+安装器不会自动改写客户端的 MCP 配置。要核对本机安装，先确认助手实际使用的连接。
+下面是支持 `mcpServers` 的客户端的只读示例。请将 `command` 替换为核实过的绝对路径。
 
 ```json
 {
   "mcpServers": {
     "taffish": {
-      "command": "taffish-mcp",
-      "args": []
+      "command": "/absolute/path/taffish-mcp",
+      "env": {"TAFFISH_MCP_MODE": "readonly"}
     }
   }
 }
 ```
 
-这样 AI 客户端可以先通过结构化接口检查 TAFFISH 项目和已安装/已索引 app、搜索本地
-index、读取项目资源，验证或编译 `.taf` 源码但不执行它，预览 app/project 编译出来的
-shell，并准备安全的项目操作，而不是一开始就依赖非结构化终端文本。
+用 `taffish_get_version` 和 `tools/list` 确认模式和工具。只读连接仍可读取本机数据。例如，`taffish_list_history` 只查当前用户的历史，分享前请核对路径和参数中是否包含敏感信息。
+按安装范围和完整版本查询 `taffish_get_app_interface`，再用 `taffish_plan_invocation` 预览。
+预览、执行资格、用户批准和实际运行是不同状态。
 
-关于 tools、resources、prompts 和安全边界的集中说明，见
-[TAFFISH MCP 指南](taffish-mcp.cn.md)。Codex、Claude Code、Cursor、Cline
-和通用 MCP 客户端配置示例，见 [在 AI 客户端中使用 TAFFISH MCP](mcp-clients.cn.md)。
+- `readonly`：允许查询、编译和预演，禁止管理写入和执行。
+- `classic`：默认模式。允许经授权的项目和安装管理写入，关闭执行。
+- `execute`：禁止管理写入。配置内置执行器、隔离权限及本机镜像后，只有符合限制的冻结计划才可送审。
+  用户本人须在独立终端核对批准，助手不得代批。受控执行限本机 Docker 或 Linux Podman，不支持 Apptainer 和嵌套 App。
+
+MCP 不开放任意宿主 shell、直接 `taf run` 或发布。详见 [MCP 指南](taffish-mcp.cn.md)和[客户端配置](mcp-clients.cn.md)。
 
 ## 运行时配置与镜像源
 
@@ -865,16 +721,16 @@ taf config --user
 taf config path --user
 ```
 
-初始化默认 GitHub profile：
+GitHub 安装器默认跳过配置初始化。Gitee 安装器默认尝试创建 `china` 配置，已有文件时不会自动覆盖。只有上述路径还没有文件且需要写入 GitHub 配置时，才运行下面的命令。
 
 ```sh
 taf config init --user --github
 ```
 
-初始化中国镜像 profile：
+或在尚无配置时选择中国镜像。已有配置请先核对并备份，不要直接覆盖：
 
 ```sh
-taf config init --user --china --force
+taf config init --user --china
 taf update --user
 ```
 
@@ -883,7 +739,7 @@ taf update --user
 ```toml
 schema_version = "taffish.config/v1"
 profile = "china"
-language = "en"
+language = "auto"
 
 [index]
 url = "https://gitee.com/taffish-org/taffish-index/raw/main/index/index.json"
@@ -922,44 +778,38 @@ taffish-mcp
 - [贡献指南](https://github.com/taffish/taffish/blob/main/CONTRIBUTING.md)
 - [安全策略](https://github.com/taffish/taffish/blob/main/SECURITY.md)
 
-TAFFISH 0.12.0 内置 Han Lisp 0.3.0 并自动加载，不需要用户单独安装 Han。
-源码开发仍需准备所选 Lisp 实现及其依赖。尤其要注意，TAFFISH 的 `--compile`
-不会移除 SBCL 自身的依赖：普通 Homebrew SBCL 构建仍可能需要 `zstd`；复现官方
-macOS 二进制需要使用关闭 core compression 的 SBCL。文档也提供 CCL、ECL 开发
-构建路径，但 macOS CCL 仍有未解决的间歇性原生崩溃，部署请使用官方 SBCL 包。
+0.13.0 源码随附 Han Lisp 0.5.1。预构建程序不需要另外安装 Han。
+macOS 发行构建使用关闭 core 压缩支持的 SBCL，普通 Homebrew SBCL 构建仍可能需要 `zstd`。
+Linux x86-64 发行构建使用 LispWorks，运行时条款另列；目标环境除 glibc 2.17 或更高版本外，
+还要检查内核及宿主策略对 `getrandom`、带封印的 `memfd_create` 和 `/proc/self/fd` 的支持。
 
-已测试的实现/平台组合和构建要求见 [0.12.0 源码构建指南](https://github.com/taffish/taffish/blob/v0.12.0/docs/dev/zh-CN/build-from-source.md)。
-源码许可不替代所捆绑组件的许可：Han 使用 MIT，Linux 的 LispWorks 运行时另有
-条款。对于已发布版本，请按所选 release 的平台矩阵和校验说明操作。
+从源码开发时需准备相应 Lisp 实现及其依赖。Linux x86-64 构建还需要 C11 编译器 `cc` 和系统开发头文件。
+CCL 和 ECL 可用于开发，macOS CCL 仍有偶发原生异常。请按所选源码版本查阅构建文档。
+Han 使用 MIT 许可，其他捆绑组件遵循各自许可。
 
 ## TAFFISH app 项目结构
 
-一个标准 TAFFISH app 项目大致如下：
+0.13.0 的 `taf new` 生成以下基础结构：
 
 ```text
 my-tool/
   taffish.toml
-  src/
-    main.taf
-  docs/
-    help.md
-  target/
-    .gitkeep
+  src/main.taf
+  docs/help.md
+  docs/interface.cwl
+  target/.gitkeep
   README.md
   LICENSE
+  .gitignore
+  release.md
 ```
 
-如果是带 Dockerfile 的 tool 项目，还会有：
+`docs/help.md` 是启动器显示的终端帮助。`docs/interface.cwl` 是独立的英文 `help-v1` 描述模板。
+`release.md` 是 Git 忽略的本地草稿；`target/` 只跟踪占位文件，不提交启动器和冻结快照。
+`--docker` 另生成 `docker/Dockerfile` 和 `.github/workflows/build-image.yml`，
+`--no-actions` 只省略后者。
 
-```text
-docker/
-  Dockerfile
-.github/
-  workflows/
-    build-image.yml
-```
-
-核心元数据位于 `taffish.toml`：
+工具示例（`taffish.toml`）：
 
 ```toml
 [package]
@@ -981,18 +831,30 @@ pipe = true
 command_mode = true
 ```
 
-对于 flow：
+Flow 示例（独立项目）：
 
 ```toml
 [package]
+name = "my-flow"
 kind = "flow"
+version = "0.1.0"
+release = 1
+license = "Apache-2.0"
+main = "src/main.taf"
+
+[repository]
+url = "https://github.com/taffish/my-flow"
+
+[command]
+name = "taf-my-flow"
 
 [runtime]
 pipe = false
 command_mode = false
 ```
 
-对于容器化 tool：
+容器化工具还需核对镜像和 [smoke 检查](container-apps.cn.md)。镜像标签要和包装版本完全一致。
+本地构建不会自动遍历平台；发布工作流必须核全声明平台。
 
 ```toml
 [container]
@@ -1025,25 +887,26 @@ taf-multiqc = "1.35-r2"
 taf-aligner = ["1.0.0-r1", "1.0.0-r2"]
 ```
 
-对于上游软件来源：
+构建 Flow 启动器会在检查缓存前同步依赖，可能改写 `[dependencies]` 并移除该节内的注释。
+版本含 `-v` 时请先写出唯一匹配的显式声明。详见 [Flow 与依赖](flow-dependencies.cn.md)。
+
+可选的 `[upstream]` 记录原软件，区别于包装项目的 `[repository]` 和 `[package].license`。
+以下为虚构示例；实际项目请按原版资料核实仓库、版本、许可与引用信息。
 
 ```toml
 [upstream]
-name = "CD-HIT"
+name = "Example Tool"
 type = "github"
-homepage = "https://github.com/weizhongli/cdhit"
-repository = "weizhongli/cdhit"
-version = "4.8.1"
-license = "GPL-2.0"
-doi = "10.1093/bioinformatics/bts565"
-pmid = "23060610"
+url = "https://github.com/example/example-tool"
+repository = "example/example-tool"
+version = "0.1.0"
+license = "MIT"
 ```
-
-`[upstream]` 是可选的。它描述被包装软件的原始来源，不是 TAFFISH app 自己的仓库来源。
 
 ## 推荐开发流程
 
-一个 app 的常见生命周期：
+以下为虚构项目。实际开发时请换成自己的仓库和镜像，详见 [App 开发者指南](app-developer-guide.cn.md)
+和 [项目元数据规范](taffish-toml-spec.cn.md)。
 
 ```sh
 taf new my-tool --tool --docker
@@ -1056,19 +919,22 @@ cd my-tool
 taffish.toml
 src/main.taf
 docs/help.md
+docs/interface.cwl
+README.md
+LICENSE
+release.md
 docker/Dockerfile
 ```
 
-本地检查：
+先替换默认的 `[smoke]` 占位。下例假设包装命令将参数转发给支持 `--help` 的工具。在本地检查项目：
 
 ```sh
 taf check
 ```
 
-如果是容器化 app，需要先替换默认 `[smoke]` 占位。`taf check` 不会在本地运行 smoke
-命令，它只校验 Hub 自动化后续运行 smoke 所需的元数据是否足够。
+`taf check` 校验 smoke 元数据，不会运行 smoke 命令。
 
-如果是容器化 app，先构建本地镜像，并明确后端：
+这个用 `--docker` 创建的项目同时声明了镜像和 Dockerfile。用试运行时的后端构建镜像。如果[复用已有镜像](container-apps.cn.md#本地测试)且未声明 Dockerfile，跳过这条命令，直接用已有镜像试运行：
 
 ```sh
 taf build --image --backend docker
@@ -1086,20 +952,27 @@ taf run --backend docker -- --help
 taf build
 ```
 
-如果想一次性构建镜像和 command wrapper，可以使用：
+声明了 Dockerfile 的项目也可以用下面一条命令替代上述两次构建，同时生成镜像和启动器：
 
 ```sh
 taf build --all --backend docker
 ```
 
-如果打算构建 wrapper 并将新版本设为 GitHub Latest，可先预览计划。下面的命令不会构建或发布：
+用构建出的版本命令实测帮助、参数和输出。`taf check` 允许旧项目缺少描述或保留有效模板；
+`taf publish` 即使只发标签或预演，也要求有效的 `ready` 描述，且实际发布提交必须包含它。
+使用英文 UTF-8 JSON、精确的 `help-v1` 和含 `-rN` 的完整身份，每个包装版首份正式描述从修订 1 开始。
+允许明确标注部分覆盖。见 [App Interface](app-interfaces.cn.md)。
+
+若项目位于其他 Git 仓库内，发布前须在 `taffish.toml` 所在目录建立独立工作树。
+`--release` 使用 `release.md` 首行作提交摘要、全文作发布说明。默认发布源码，`--build` 可选。
+以下预演会核对 Git 和远端状态，不构建、不发布：
 
 ```sh
 taf publish --release --build --dry-run
 ```
 
 如果是预发布、保留现有 Latest 的维护版，或只打 tag 而不创建 GitHub Release，
-预览时就应选用对应的选项。渠道和发布前检查见[开发者指南：发布](app-developer-guide.cn.md#发布)。
+预演时就应选用对应的选项。确认后才将 `--dry-run` 换为 `--yes`。详见 [App 开发者指南](app-developer-guide.cn.md)。
 
 发布 `v0.1.0-r1` 这样的标签不等于已能从 Hub 安装。该版本通过索引检查并被收录后，
 用户才可以运行 `taf update` 并安装这个确切版本。
@@ -1110,7 +983,7 @@ taf publish --release --build --dry-run
 
 Tool app 通常包装一个具体软件，例如 BLAST、BWA、CD-HIT。它的特点是：
 
-- 可以绑定容器镜像。
+- 通常使用 `<taf-app:shell>` 或 `<taf-app:container:...>`。
 - 通常 `pipe = true`。
 - 通常 `command_mode = true`。
 - 用户安装后得到一个版本化命令。
@@ -1121,7 +994,7 @@ Flow app 通常组合多个 taf app，描述一个分析流程。它的特点是
 
 - 通常使用 `<taffish>` 标签。
 - 可以通过 `[[taf: ...]]` 调用其他 taf app。
-- 需要在 `[dependencies]` 中声明依赖。
+- 在 `[dependencies]` 中声明依赖。公开参数槽与子工具的对应关系见 [Flow 开发者指南](taf-flow-developer-guide.cn.md)。
 - 通常 `pipe = false`。
 - 通常 `command_mode = false`。
 

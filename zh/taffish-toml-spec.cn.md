@@ -1,8 +1,10 @@
 # `taffish.toml` 规范
 
+[English](../en/taffish-toml-spec.en.md) | [中文](taffish-toml-spec.cn.md)
+
 `taffish.toml` 是 TAFFISH app 的核心元数据文件。`taf check`、`taf build`、`taf publish`、`taffish-index` 和 TAFFISH Hub 都依赖它理解一个 app。
 
-本文描述当前推荐字段。未列出的字段可能被当前工具忽略，未来也不保证兼容。
+本文对应 TAFFISH 0.13.0。工具与 Flow 分别用 `taf new my-tool --tool`、`taf new my-flow --flow` 起步。本文区分项目检查、发布要求和 Hub 建议；未列出的字段可能被忽略。
 
 本文是字段级事实来源。实际开发流程见 [TAFFISH app 开发者指南](app-developer-guide.cn.md)，
 容器实践见 [容器化 app 最佳实践](container-apps.cn.md)，官方 Hub app 精修见
@@ -38,7 +40,9 @@
 - 当前项目解析器要求数组写成单行，例如 `test = ["tool --help"]`。
 - 容器化 app 应提供低成本、确定性、适合 Hub 自动化运行的 `[smoke]` 检查。
 
-建议所有 app 都保持字段简洁、稳定、可机器解析。
+键名不加引号，注释单独成行。不支持行尾注释、表数组、嵌套表、浮点数等完整 TOML 语法。示例片段分别使用，不要重复定义同一键。
+
+项目还需要 `docs/help.md`。`docs/interface.cwl` 的接口字段不写入 TOML。`taf check` 会离线检查已有文件；旧项目缺失或有效模板可以通过。`taf publish`（含预演和只发 tag）要求选定内容中有有效的英文 `help-v1` 描述且状态为 `ready`。明确标出缺口的 `partial` 覆盖可以发布。
 
 ## `[package]`
 
@@ -58,11 +62,11 @@ main = "src/main.taf"
 
 | 字段 | 类型 | 必需 | 说明 |
 | --- | --- | --- | --- |
-| `name` | string | 是 | package 名称。不能以 `-` 或 `.` 开头，只建议使用字母、数字、`-`、`_`。 |
+| `name` | string | 是 | 非空，只允许 ASCII 字母、数字、`-`、`_`，不能以 `-` 开头。 |
 | `kind` | string | 是 | `tool` 或 `flow`。 |
 | `version` | string | 是 | 上游或流程版本。不能为空，不能包含空格或 tab。 |
 | `release` | integer | 是 | TAFFISH 打包 release，必须是正整数。 |
-| `license` | string | 否 | app 包装层许可证。当前 `taf new` 默认 `Apache-2.0`。 |
+| `license` | string | 否 | 非空的包装层许可证。`taf new` 默认 `Apache-2.0`；发布另需根目录的真实 `LICENSE` 正文。 |
 | `main` | string | 是 | 主 `.taf` 文件路径，必须是项目内相对路径。 |
 
 `name` 是 package name，不一定等于命令名。命令名由 `[command].name` 定义。
@@ -70,10 +74,10 @@ main = "src/main.taf"
 `kind` 规则：
 
 ```toml
-# tool app
 kind = "tool"
+```
 
-# flow app
+```toml
 kind = "flow"
 ```
 
@@ -92,13 +96,15 @@ url = "https://github.com/taffish/my-tool"
 
 | 字段 | 类型 | 必需 | 说明 |
 | --- | --- | --- | --- |
-| `url` | string | 是 | app 自己的 GitHub 仓库 URL。 |
+| `url` | string | 是 | App 本身的 Git 仓库地址，不是上游地址。 |
 
-官方 Hub 扫描时会检查该 URL 是否匹配被扫描的仓库。也就是说，`taffish/my-tool`
-仓库中的 `repository.url` 应该指向 canonical GitHub 地址
-`https://github.com/taffish/my-tool`。普通 package 不应该把这里改成镜像 URL。
-从 TAFFISH `0.2.0` 开始，镜像支持由本地 `taf` 运行时配置处理，`[[source.rewrite]]`
-会在 `taf install` 时重写这个 canonical URL。
+`taf new` 和 `taf check` 只在本地检查地址格式，也可以使用 GitLab 等服务。`taf publish` 目前只接受 GitHub：
+
+- `https://github.com/<owner>/<repo>`
+- `git@github.com:<owner>/<repo>`
+- `ssh://git@github.com/<owner>/<repo>`
+
+官方 Hub 检查仓库身份，保留实际 GitHub 地址。镜像源通过本机 `[[source.rewrite]]` 配置用于安装，不改项目身份。
 
 ## `[command]`
 
@@ -142,26 +148,13 @@ command_mode = true
 | 字段 | 类型 | 必需 | 说明 |
 | --- | --- | --- | --- |
 | `pipe` | boolean | 是 | app 是否适合参与标准输入/输出管道。 |
-| `command_mode` | boolean | 是 | app 是否以命令式工具方式运行。 |
+| `command_mode` | boolean | 是 | 作者声明的命令模式支持情况。 |
 
-推荐：
+`taf new --tool` 默认两个字段都为 `true`，Flow 默认都为 `false`。它们不控制分派。对于 `<taf-app:...>`，包装器解析选项后，如果首个运行参数去掉首尾空格和制表符后非空且不以 `-` 开头，全部实参以空格连接为命令，替换默认主体。
 
-```toml
-# tool app
-pipe = true
-command_mode = true
-
-# flow app
-pipe = false
-command_mode = false
-```
-
-对 `<taf-app:...>` 类型的 tool app，TAFFISH 会自动切换命令模式。如果运行时
-第一个参数不像选项，例如 `taf-my-tool helper-command --help`，TAFFISH 会把
-用户给出的 argv 当成要在同一个 app 运行环境/容器中执行的命令。这样一个 tool
-app 可以暴露同一镜像里的多个可执行程序，而不需要为每个可执行程序单独写一层
-wrapper。如果第一个参数是选项式参数，例如 `taf-my-tool -- --help`，则保留
-`src/main.taf` 中的默认主体，并按普通参数绑定运行。
+- `taf-my-tool helper-command --help`：执行同一环境中的辅助命令。
+- `taf-my-tool -- --help`：保留默认主体，转发选项。
+- `taf-my-tool -- sample.fa`：`--` 只结束 wrapper 选项解析，仍会尝试执行 `sample.fa`。要传位置参数用 `taf-my-tool my-tool sample.fa`。
 
 ## `[container]`
 
@@ -185,14 +178,15 @@ build_platforms = "linux/amd64,linux/arm64"
 注意：
 
 - 如果写了 `dockerfile`，文件必须存在。
-- 如果写了 `image`，镜像 tag 应匹配 `<version>-r<release>`。
-- `taffish-index` 当前导出 `image` 和 `dockerfile`，`build_platforms` 主要用于本地构建和 GitHub Actions。
+- 如果写了 `image`，镜像 tag 必须等于 `<version>-r<release>`，主文件须含匹配的静态容器标签。
+- 旧字段 `platforms` 是 `build_platforms` 的别名，两者同时出现时必须相同。`taf check` 检查格式；`taf new --docker` 的工作流只支持 `linux/amd64` 和 `linux/arm64`，拒绝空项、重复和不支持的平台，发布清单必须覆盖全部声明平台。
+- `taf build --image` 是本地单次构建，不会按 `build_platforms` 构建发布矩阵。
 
-`[container]` 描述镜像元数据；真正的运行时标签仍位于 `src/main.taf`，例如：
+`[container]` 描述镜像元数据。在 `[package].main` 指定的主文件（默认 `src/main.taf`）中写出匹配的运行时标签。
 
 ```taf
 <taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --help
+my-tool ::*ARGV*::
 ```
 
 ## `[smoke]`
@@ -200,7 +194,7 @@ my-tool --help
 声明了 `[container].image` 或 `[container].dockerfile` 的容器化 app 必须提供。
 非容器 app 可不提供。
 
-`taf new --tool --docker` 会创建占位模板：
+`taf new my-tool --tool --docker` 会创建占位模板：
 
 ```toml
 [smoke]
@@ -242,12 +236,12 @@ index parser 支持 `\"` 这类 TOML basic string 转义，但单引号写法通
 
 - 容器化项目必须定义 `[smoke]`。
 - `exist` 和 `test` 不能同时为空。
-- 在 TAFFISH 0.11.0 中，`taf check` 对整项去除首尾空白并忽略大小写，仅将 `TODO` 或 `TODO --help` 判为占位。`autodock4 --help` 这样的真实命令不是占位值。此项结构检查不运行命令。
+- `taf check` 对整项去除首尾空白并忽略大小写，仅将 `TODO` 或 `TODO --help` 判为占位。`autodock4 --help` 这样的真实命令不是占位值。此项结构检查不运行命令。
 - Hub Index 记录实际 smoke 结果。required 失败阻止新版本收录，advisory 失败单独报告。
 
 ## `[dependencies]`
 
-可选。主要用于 flow app。
+主要用于 Flow。静态调用的依赖应明确声明。
 
 ```toml
 [dependencies]
@@ -271,11 +265,12 @@ taf-align = ["1.0.0-r1", "1.1.0-r1"]
 
 表示该 flow 需要 `taf-align` 的两个版本都可安装，不表示二选一。
 
-依赖值推荐使用不带前导 `v` 的 version id：
+使用裸命令名作键（如 `taf-align`，不加引号）。值通常是完整版本 ID 或 `latest`。可复现流程用完整 ID，不要加 Git tag 的 `v`，也不要用仅含上游版本的查询简写。
 
-```text
-1.0.0-r1
-```
+- `taf-demo-vv0.1.0-r1` 对应 `taf-demo = "v0.1.0-r1"`，保留版本自身的 `v`。
+- 如果版本含 `-v`，提前声明 `taf-demo = "1-v2-r1"` 以确定 `taf-demo-v1-v2-r1` 的拆分。若还声明 `taf-demo-v1 = "2-r1"`，`taf check` 和 `taf build` 都会因歧义失败，保留清单原文。
+
+构建 Flow 命令时，`taf build` 在检查缓存前根据 `[[taf:...]]` 同步 `[dependencies]`。即使命中缓存也可能改写本节，移除过期项和节内注释。若检查报未声明的依赖，先核对调用，再构建命令、检查差异并重跑 `taf check`。
 
 ## `[platform]`
 
@@ -308,8 +303,7 @@ min_memory_mb = 4096
 
 ## `[meta]`
 
-可选。用于描述生态发现元数据，服务搜索、筛选、文档和 Hub 展示。本地 `taf`
-命令不强制要求它存在。
+可选。Hub 可用这些信息提供搜索、筛选和详情展示。本地 `taf search` 匹配包名、命令名、类型、版本、仓库和镜像，不搜索 `[meta]` 中的摘要或关键词。
 
 推荐 app 侧写法：
 
@@ -343,7 +337,7 @@ keywords = ["blast", "alignment", "sequence-search"]
 
 ## `[upstream]`
 
-可选。用于描述被包装软件的原始来源。
+可选，描述上游来源。`license` 是上游许可，与包装层许可独立。`repository` 和旧别名 `repo` 如同时存在必须相同。示例仅演示字段，不保证镜像可用；按实际版本核实来源、许可和引文，不填猜测值。
 
 ```toml
 [upstream]
@@ -353,7 +347,7 @@ url = "https://github.com/weizhongli/cdhit"
 homepage = "https://github.com/weizhongli/cdhit"
 repository = "weizhongli/cdhit"
 release_url = "https://github.com/weizhongli/cdhit/releases"
-docker_image = "docker.io/example/cdhit:4.8.1"
+docker_image = "quay.io/biocontainers/cd-hit:4.8.1"
 version = "4.8.1"
 license = "GPL-2.0"
 citation = "Fu et al. 2012"
@@ -387,6 +381,8 @@ pmid = "23060610"
 app 侧信息来源。
 
 ## Tool 示例
+
+以下示例说明字段组合，不表示对应版本或镜像仍在索引中。
 
 ```toml
 [package]
@@ -483,11 +479,24 @@ Git tag 必须加前导 `v`：
 v2.16.0-r1
 ```
 
-镜像 tag 推荐不加前导 `v`：
+镜像 tag 必须等于完整版本 ID，不额外加 `v`：
 
 ```text
 ghcr.io/taffish/blast:2.16.0-r1
 ```
+
+如果 `version = "v0.1.0"`、`release = 1`，完整 ID 和镜像 tag 是 `v0.1.0-r1`，Git tag 是 `vv0.1.0-r1`，命令是 `taf-demo-vv0.1.0-r1`。按版本查询时用 `taf info demo vv0.1.0-r1`，参数解析只去掉一个前导 `v`。
+
+接口文件中的 `taffish:app` 对应如下：
+
+| 接口字段 | 项目来源 |
+| --- | --- |
+| `repository` | `[repository].url` |
+| `appName` | `[package].name` |
+| `command` | `[command].name` |
+| `version` | 完整 ID `<version>-r<release>`，不是 Git tag |
+
+`[package].release` 管理包装版本；`taffish:revision` 管理同一完整版本的接口描述。每个新完整版本的首份正式描述从修订 1 开始。只更正外部目录描述时递增描述修订，不改包装号或已发 tag。详见 [App 接口](app-interfaces.cn.md)。
 
 ## 常见错误
 
@@ -499,7 +508,7 @@ ghcr.io/taffish/blast:2.16.0-r1
 - `main` 不是 `.taf` 文件。
 - `docs/help.md` 缺失。
 - Dockerfile 路径写错。
-- 容器镜像 tag 与 `version-release` 不一致。
+- 容器镜像 tag 与 `<version>-r<release>` 不一致。
 - 容器化 app 没有 `[smoke]`。
 - `[smoke]` 仍然包含默认 `TODO` 占位。
 - flow 使用了 `[[taf: ...]]`，但 `[dependencies]` 缺失或版本不一致。

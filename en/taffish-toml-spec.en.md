@@ -1,10 +1,10 @@
 # `taffish.toml` Specification
 
+[English](taffish-toml-spec.en.md) | [中文](../zh/taffish-toml-spec.cn.md)
+
 `taffish.toml` is the core metadata file for a TAFFISH app. `taf check`, `taf build`, `taf publish`, `taffish-index`, and TAFFISH Hub all depend on it to understand an app.
 
-This document describes the currently recommended fields. Fields not listed here
-may be ignored by current tools and are not guaranteed to remain compatible in
-the future.
+This document targets TAFFISH 0.13.0. Start a tool with `taf new my-tool --tool` or a flow with `taf new my-flow --flow`. Project checks, publishing requirements and Hub recommendations differ. Unlisted fields may be ignored.
 
 This is the field-level source of truth. For the practical development workflow,
 see the [TAFFISH App Developer Guide](app-developer-guide.en.md). For container
@@ -43,7 +43,9 @@ official Hub curation, see the
   `test = ["tool --help"]`.
 - Containerized apps should provide `[smoke]` checks that are cheap, deterministic, and safe to run in Hub automation.
 
-Apps should keep metadata simple, stable, and machine-parseable.
+Use bare keys and whole-line comments. Inline comments, arrays of tables, nested tables, floats and other full TOML features are unsupported. Treat snippets as alternatives; do not define a key twice.
+
+Projects also need `docs/help.md`. Interface fields belong in `docs/interface.cwl`, not TOML. `taf check` validates an existing file offline. A legacy project without one or a valid template can pass. `taf publish` (including previews and tag-only publication) requires a valid English `help-v1` description with status `ready` in the selected content. Explicit `partial` coverage with documented gaps is allowed.
 
 ## `[package]`
 
@@ -61,11 +63,11 @@ main = "src/main.taf"
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | Package name. Must not start with `-` or `.`; recommended characters are letters, digits, `-`, and `_`. |
+| `name` | string | yes | Nonempty, ASCII letters, digits, `-` and `_` only. Must not start with `-`. |
 | `kind` | string | yes | `tool` or `flow`. |
 | `version` | string | yes | Upstream or flow version. Must not be empty and must not contain spaces or tabs. |
 | `release` | integer | yes | TAFFISH packaging release. Must be a positive integer. |
-| `license` | string | no | App wrapper license. Current `taf new` default is `Apache-2.0`. |
+| `license` | string | no | Nonempty wrapper license. `taf new` defaults to `Apache-2.0`. Publishing separately requires actual license text in the root `LICENSE`. |
 | `main` | string | yes | Main `.taf` path. Must be a project-relative path. |
 
 `name` is the package name. It does not have to equal the command name, which is
@@ -74,10 +76,10 @@ defined by `[command].name`.
 `kind` rules:
 
 ```toml
-# tool app
 kind = "tool"
+```
 
-# flow app
+```toml
 kind = "flow"
 ```
 
@@ -98,18 +100,13 @@ Example:
 url = "https://github.com/taffish/my-tool"
 ```
 
-The repository URL is used by:
+`taf new` and `taf check` validate the URL format locally and accept other hosts such as GitLab. `taf publish` currently accepts only GitHub:
 
-- `taf publish`
-- `taffish-index`
-- TAFFISH Hub
-- `taf install`
+- `https://github.com/<owner>/<repo>`
+- `git@github.com:<owner>/<repo>`
+- `ssh://git@github.com/<owner>/<repo>`
 
-For official Hub packages, this should normally be the canonical GitHub
-repository under the `taffish` organization. Do not replace this field with a
-mirror URL for normal packages. Since TAFFISH `0.2.0`, mirror support is handled
-by local `taf` runtime config, where `[[source.rewrite]]` can rewrite this
-canonical URL during `taf install`.
+The official Hub checks the repository identity. Use the App's canonical GitHub URL, not the upstream URL. Configure installation mirrors locally via `[[source.rewrite]]` without changing the project's identity.
 
 ## `[command]`
 
@@ -147,7 +144,7 @@ Required.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `pipe` | boolean | yes | Whether the command is intended to work in pipelines. |
-| `command_mode` | boolean | yes | Whether the app should pass command-like argv through. |
+| `command_mode` | boolean | yes | Author's declaration of command-mode support. |
 
 Typical tool app:
 
@@ -157,25 +154,11 @@ pipe = true
 command_mode = true
 ```
 
-Typical flow app:
+`taf new --tool` defaults both fields to `true`; flows default both to `false`. They do not control dispatch. For `<taf-app:...>`, after wrapper option parsing, if the first runtime argument is nonempty after trimming spaces and tabs and does not start with `-`, all arguments are joined with spaces as a command replacing the default body.
 
-```toml
-[runtime]
-pipe = false
-command_mode = false
-```
-
-Use `command_mode = true` for wrappers that should behave like ordinary tool
-commands. Use `command_mode = false` for structured flow commands.
-
-For a `<taf-app:...>` tool app, TAFFISH can automatically switch into command
-mode. If the first runtime argument is not option-like, for example
-`taf-my-tool helper-command --help`, TAFFISH treats the user-provided argv as
-the command to run inside the same app runtime/container. This lets one tool app
-expose multiple executables from the same image without writing one wrapper per
-executable. If the first runtime argument is option-like, for example
-`taf-my-tool -- --help`, the app keeps the default body in `src/main.taf` and
-binds the arguments normally.
+- `taf-my-tool helper-command --help`: run a helper in the same environment.
+- `taf-my-tool -- --help`: keep the default body and forward the option.
+- `taf-my-tool -- sample.fa`: `--` only ends wrapper option parsing; the command still attempts to run `sample.fa`. Use `taf-my-tool my-tool sample.fa` for positional input.
 
 ## `[container]`
 
@@ -197,14 +180,15 @@ build_platforms = "linux/amd64,linux/arm64"
 Rules:
 
 - If `dockerfile` is set, the file must exist.
-- `image` tag should match `<version>-r<release>`.
-- `taffish-index` currently exports `image` and `dockerfile`; `build_platforms` is mainly used by local builds and GitHub Actions.
+- If `image` is set, its tag must equal `<version>-r<release>` and the main file must contain a matching static container tag.
+- Legacy `platforms` aliases `build_platforms`. If both are present, they must agree. `taf check` checks syntax. The `taf new --docker` workflow supports only `linux/amd64` and `linux/arm64` and rejects empty, duplicate or unsupported platforms. The published manifest must cover all declared platforms.
+- `taf build --image` is a single local build, not a release matrix driven by `build_platforms`.
 
-`[container]` describes the image metadata. The actual runtime tag still lives in `src/main.taf`, for example:
+`[container]` describes the image metadata. Put the matching runtime tag in the file named by `[package].main` (by default `src/main.taf`).
 
 ```taf
 <taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --help
+my-tool ::*ARGV*::
 ```
 
 ## `[smoke]`
@@ -212,7 +196,7 @@ my-tool --help
 Required for containerized apps that declare `[container].image` or
 `[container].dockerfile`. Optional for non-container apps.
 
-`taf new --tool --docker` creates a placeholder section:
+`taf new my-tool --tool --docker` creates a placeholder section:
 
 ```toml
 [smoke]
@@ -253,14 +237,12 @@ Rules:
 
 - Containerized projects must define `[smoke]`.
 - `exist` and `test` cannot both be empty.
-- In TAFFISH 0.11.0, `taf check` rejects an entire item equal to `TODO` or `TODO --help` after trimming and ignoring case. A real executable or command such as `autodock4 --help` is not a placeholder. This structural check does not run the command.
+- `taf check` rejects an entire item equal to `TODO` or `TODO --help` after trimming and ignoring case. A real executable or command such as `autodock4 --help` is not a placeholder. This structural check does not run the command.
 - The Hub Index records the results of actual smoke checks. Required failures block acceptance of a new version; advisory failures are reported separately.
 
 ## `[dependencies]`
 
-Optional. Mainly used by flow apps.
-
-Single dependency version:
+Mainly for flows. Declare dependencies for static calls explicitly.
 
 ```toml
 [dependencies]
@@ -285,13 +267,12 @@ taf-align = ["1.0.0-r1", "1.1.0-r1"]
 means this flow needs both versions of `taf-align` to be installable. It does
 not mean one of them can be chosen as an alternative.
 
-Dependency values should normally use version ids without a leading `v`:
+Use bare command keys such as `taf-align`, without quotes. Values are normally full version IDs or `latest`. For reproducible flows, use full IDs, not a Git tag prefix or the short upstream version accepted by some queries.
 
-```text
-1.0.0-r1
-```
+- `taf-demo-vv0.1.0-r1` maps to `taf-demo = "v0.1.0-r1"`. Keep the version's own `v`.
+- For versions containing `-v`, declare `taf-demo = "1-v2-r1"` before building to disambiguate `taf-demo-v1-v2-r1`. Also declaring `taf-demo-v1 = "2-r1"` makes `taf check` and `taf build` fail with an ambiguity error and leave the manifest intact.
 
-`taf build` can sync dependencies from versioned `[[taf: ...]]` calls in `src/main.taf`.
+When building a flow command, `taf build` synchronizes `[dependencies]` from `[[taf:...]]` before checking the cache. Even a cache hit may rewrite this section, removing obsolete entries and comments. If a dependency is undeclared, review the call, build the command, inspect the diff and rerun `taf check`.
 
 ## `[platform]`
 
@@ -325,8 +306,7 @@ Current `container` meanings:
 
 ## `[meta]`
 
-Optional. Describes ecosystem discovery metadata for search, filtering,
-documentation, and Hub display. Local `taf` commands do not require it.
+Optional. The Hub can use these fields for search, filtering and app details. Local `taf search` matches package names, command names, kinds, versions, repositories and images. It does not search summaries or keywords in `[meta]`.
 
 Recommended app-side form:
 
@@ -359,9 +339,7 @@ consumer compatibility.
 
 ## `[upstream]`
 
-Optional. Describes the original source of the wrapped software.
-
-Example:
+Optional. Describes upstream provenance. Its `license` is independent of the wrapper license. If both `repository` and the legacy alias `repo` are present, they must agree. This example illustrates fields, not image availability. Verify sources, licensing and citations for the actual version; do not guess.
 
 ```toml
 [upstream]
@@ -371,7 +349,7 @@ url = "https://github.com/weizhongli/cdhit"
 homepage = "https://github.com/weizhongli/cdhit"
 repository = "weizhongli/cdhit"
 release_url = "https://github.com/weizhongli/cdhit/releases"
-docker_image = "docker.io/example/cdhit:4.8.1"
+docker_image = "quay.io/biocontainers/cd-hit:4.8.1"
 version = "4.8.1"
 license = "GPL-2.0"
 citation = "Fu et al. 2012"
@@ -408,6 +386,8 @@ for new packages.
 
 ## Tool Example
 
+These examples illustrate field combinations, not current version or image availability in the index.
+
 ```toml
 [package]
 name = "blast"
@@ -437,6 +417,11 @@ backend = "docker"
 timeout = 60
 exist = ["blastn"]
 test = ["blastn -help"]
+
+[platform]
+os = "linux,darwin"
+arch = "amd64,arm64"
+container = "required"
 
 [meta]
 domain = "bioinformatics"
@@ -498,11 +483,24 @@ Git tags must add a leading `v`:
 v2.16.0-r1
 ```
 
-Image tags should normally not add the leading `v`:
+The image tag must equal the full version ID without an extra `v`:
 
 ```text
 ghcr.io/taffish/blast:2.16.0-r1
 ```
+
+With `version = "v0.1.0"` and `release = 1`, the full ID and image tag are `v0.1.0-r1`, the Git tag is `vv0.1.0-r1` and the command is `taf-demo-vv0.1.0-r1`. Query with `taf info demo vv0.1.0-r1`; argument parsing strips only one leading `v`.
+
+Map `taffish:app` in the interface file as follows:
+
+| Interface field | Project source |
+| --- | --- |
+| `repository` | `[repository].url` |
+| `appName` | `[package].name` |
+| `command` | `[command].name` |
+| `version` | Full ID `<version>-r<release>`, not the Git tag |
+
+`[package].release` identifies a packaging release. `taffish:revision` identifies a description revision for that full version. Start the first official description of each new full version at revision 1. For external catalog corrections alone, increment the description revision without changing the package release or published tag. See [App interfaces](app-interfaces.en.md).
 
 ## Common Errors
 
@@ -512,7 +510,7 @@ ghcr.io/taffish/blast:2.16.0-r1
 - `main` is not a `.taf` file.
 - `docs/help.md` is missing.
 - Dockerfile path is wrong.
-- Container image tag does not match `version-release`.
+- Container image tag does not match `<version>-r<release>`.
 - A containerized app has no `[smoke]` section.
 - `[smoke]` still contains a default `TODO` placeholder.
 - A flow uses `[[taf: ...]]`, but `[dependencies]` is missing or version-mismatched.

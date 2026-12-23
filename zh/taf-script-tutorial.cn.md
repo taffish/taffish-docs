@@ -51,7 +51,7 @@ echo "hello from TAFFISH"
 taffish hello.taf
 ```
 
-在项目中运行当前 app：
+将这段脚本放入项目的 `[package].main` 指定的主文件（默认 `src/main.taf`）后，可在项目中运行它。
 
 ```sh
 taf run
@@ -61,11 +61,11 @@ taf run
 
 ## `ARGS` 与 `RUN`
 
-用 `ARGS` 定义参数，然后在 `RUN` 中引用：
+用 `ARGS` 定义参数，在 `RUN` 中引用。将 `RUN` 和 `<shell>` 分行写，块末无需闭合标签。
 
 ```taf
 ARGS
-<name>
+<(--/-n)name>
   world
 
 RUN
@@ -73,13 +73,13 @@ RUN
 echo "hello, ::name::"
 ```
 
-运行：
+保存为 `greeting.taf`，预览生成的 `echo "hello, Alice"`。如已将这段代码放进项目入口，再用 `taf run -- --name Alice` 执行。
 
 ```sh
-taf run -- --name Alice
+taffish greeting.taf --name Alice
 ```
 
-`<name>` 下面的正文是默认值。用户传入参数时会覆盖默认值。
+`<(--/-n)name>` 下面的正文是默认值。用户传入参数时会覆盖默认值。
 
 ## 必需参数
 
@@ -105,7 +105,7 @@ my-tool --input ::input:: --output ::output::
 
 ## 默认值与 flag
 
-短默认值可以写在参数 DSL 内部：
+在 `ARGS` 中给 `threads` 设置默认值 4，在使用位置用 `?` 声明 `verbose` 开关。
 
 ```taf
 ARGS
@@ -118,14 +118,11 @@ echo "threads: ::threads::"
 echo "verbose: ::(--/-v)verbose?::"
 ```
 
-布尔 flag 推荐在使用位置 inline 声明，例如 `::(--/-v)verbose?::`。`?` 表示
-布尔 flag：用户提供该 flag 时，它在参数绑定中为真；未提供时为空或类似 false 的空值。
-这类参数适合用于分支或存在性检查，不应依赖它在 shell 中一定输出 `true` 或 `false`
-这样的固定文本。
+编译两次，第二次加上 `--verbose`。观察生成的 `echo` 行，省略开关时值为空，提供时值非空。写分支时可检查是否为空。
 
 ## 位置参数
 
-用 `$1`、`$2` 等表示位置参数：
+TAF 用 `::$1::`、`::$2::` 读取必给的位置参数；单独写 `$1` 则留给生成后的 shell。位置编号连续，从 1 或 0 开始；若出现 `::$0::`，它读取第一项，`::$1::` 读取第二项。
 
 ```taf
 RUN
@@ -134,12 +131,13 @@ echo "input: ::$1::"
 echo "output: ::$2::"
 ```
 
-位置参数直接从用户输入参数中读取。不要在 `ARGS` block 中定义位置参数，也不要给位置参数
-设置默认值。如果 output 需要默认值，推荐使用命名参数：
+保存为 `positions.taf`，用 `taffish positions.taf "one file" "two files"` 预览。去掉最后一项再编译，应提示缺少 `$2`。源码中的双引号能保留普通空格。标量直接插入 shell 文本，含其他特殊字符的值还须核对。
+
+位置参数无需在 `ARGS` 中声明，也没有默认值。若输出文件名需要默认值，可以改用命名选项。
 
 ```taf
 ARGS
-<output>
+<(--/-o)output>
   result.txt
 
 RUN
@@ -156,7 +154,7 @@ echo "output: ::output::"
 
 ```taf
 <shell>
-echo "::sample::"
+echo "::(--/-s)sample=demo::"
 ```
 
 在 `ARGS` 默认值正文中，普通引用也优先使用 `::name::`：
@@ -167,7 +165,13 @@ ARGS
   SRR000001
 <prefix>
   out/::sample::
+
+RUN
+<shell>
+echo "::prefix::"
 ```
+
+使用默认值运行时，输出 `out/SRR000001`。
 
 `@name` 和 `@{name}` 也可以用于默认值表达式。当引用后面紧跟字母、数字、
 `_` 或 `-` 时，使用 `@{name}` 避免边界歧义：
@@ -178,7 +182,13 @@ ARGS
   demo
 <prefix>
   out-@{sample}
+
+RUN
+<shell>
+echo "::prefix::"
 ```
+
+使用默认值运行时，输出 `out-demo`。
 
 TAFFISH 只解释明确支持的转义形式。大多数反斜杠序列会按普通文本保留。
 
@@ -198,7 +208,7 @@ ARGS
 
 RUN
 <taffish>
-[[taf: taf-blast-v2.16.0-r1 blastn -query ::query:: -db ::db:: -outfmt ::outfmt:: ::(@:)blast-step::]]
+[[taf: taf-blast-v2.17.0-r1 blastn -query ::query:: -db ::db:: -outfmt ::outfmt:: ::(@:)blast-step::]]
 ```
 
 这样可以让 flow 主逻辑保持清楚：`query`、`db`、`outfmt` 是 flow 管理的稳定参数，
@@ -248,7 +258,7 @@ my-tool ::*ARGV*::
 ```
 
 编译时，泛化容器标签会变成 Docker、Podman 或 Apptainer 之类的后端命令。用简化的
-Docker/Podman 形式表示：
+Podman 形式展示转交 `--help` 的例子（示意镜像）：
 
 ```sh
 podman run --rm -i \
@@ -256,14 +266,14 @@ podman run --rm -i \
   -v "$HOME:$HOME" \
   -v "$PWD:$PWD" \
   ghcr.io/taffish/my-tool:0.1.0-r1 \
-  my-tool ::*ARGV*::
+  my-tool --help
 ```
 
 这种自动工作目录挂载是本地输入输出路径能够自然工作的原因。它也意味着容器化 app
 应该从项目目录或数据目录运行，不要从 `/usr/bin` 这类宿主机系统目录运行，因为挂载
 可能遮住镜像自己的 `/usr/bin`。
 
-本地测试时强制后端：
+若主文件使用上面的 `my-tool ::*ARGV*::`，且已有可用镜像，可任选一个后端试运行上游帮助：
 
 ```sh
 taf run --backend docker -- --help
@@ -293,14 +303,14 @@ my-gpu-tool ::*ARGV*::
 `TAFFISH_PODMAN_RUN_ARGS` 或 `TAFFISH_APPTAINER_RUN_ARGS` 用于本地单次策略，例如在某台机器上强制
 `--platform linux/amd64`。
 
-镜像构建目前使用 Docker 或 Podman：
+仅当项目在 `[container]` 中声明了 `image` 和指向现有文件的 `dockerfile` 时，才能用 `taf build --image` 单独构建镜像。以下命令任选一条：
 
 ```sh
 taf build --image --backend docker
 taf build --image --backend podman
 ```
 
-本地构建镜像和本地运行最好使用同一个后端，否则运行时可能找不到刚构建的镜像。
+本地运行时选择构建镜像所用的后端。用 `taf new my-tool --tool --image ghcr.io/taffish/my-tool:0.1.0-r1` 复用已有镜像时，脚手架不生成 Dockerfile。确认后端能够使用该镜像，再用普通 `taf build` 构建启动器。
 
 ## Tool app wrapper
 
@@ -311,15 +321,14 @@ taf build --image --backend podman
 my-tool ::*ARGV*::
 ```
 
-这会给 app 一个默认入口。选项式运行参数会绑定到默认主体：
+以下命令假设已经安装并启用了 `taf-my-tool` 别名。以选项开头的实参会交给默认主体：
 
 ```sh
 taf-my-tool -- --help
 taf-my-tool -- --input sample.fa --output result.txt
 ```
 
-`<taf-app:...>` 还支持自动命令模式。如果运行时第一个参数不像选项，TAFFISH 会用
-用户给出的命令替换默认主体，并在同一个 app 运行环境/容器中运行它：
+`<taf-app:...>` 还支持自动命令模式。包装器解析选项后，若首个实参去掉首尾空格和制表符后非空且不以 `-` 开头，全部实参会用空格拼成命令，替换默认主体。`--` 只结束包装器的选项解析。传位置参数时请显式写程序名，如 `taf-my-tool my-tool sample.fa`。
 
 ```sh
 taf-my-tool my-tool --help
@@ -345,12 +354,14 @@ ARGS
 
 RUN
 <taffish>
-mkdir -p ::outdir::
-[[taf: taf-fastqc-v0.12.1-r1 fastqc ::input:: --outdir ::outdir::]]
-[[taf: taf-multiqc-v1.35-r2 multiqc ::outdir::]]
+mkdir -p ::outdir:: || exit 1
+[[taf: taf-fastqc-v0.12.1-r1 fastqc ::input:: --outdir ::outdir::]] || exit 1
+[[taf: taf-multiqc-v1.35-r2 multiqc --outdir ::outdir::/multiqc ::outdir::]]
 ```
 
-在 `taffish.toml` 中声明依赖：
+上例使用简单路径。`|| exit 1` 写在 `]]` 外，由父流程处理失败。创建目录或 FastQC 失败时，流程会立即停止。MultiQC 是最后一步，它的退出状态会传给调用者。
+
+在 `taffish.toml` 中声明这两项依赖。
 
 ```toml
 [dependencies]
@@ -365,55 +376,63 @@ taf-multiqc = "1.35-r2"
 taf-x = ["0.1.0-r1", "0.1.0-r2"]
 ```
 
-数组表示所有列出的版本都需要安装，不表示可选版本。
+数组列出的版本都需要安装。
+
+**单独练习管道。** 把下面的例子保存为 `pipeline.taf`。两个启动器都是占位符，只需预览。每个内联调用写在同一行，管道和重定向写在调用外。
+
+```taf
+RUN
+<taffish>
+[[taf: taf-one-v1.0.0-r1 ]] < "::$1::" | [[taf: taf-two-v2.0.0-r1 ]] > "::$2::"
+```
+
+```sh
+taffish pipeline.taf "one file" "two files"
+```
+
+查看生成脚本的末行。第一步从 `"one file"` 读取，第二步的输出指向 `"two files"`。如果在第二个调用后再加 `< other`，第二步将改从 `other` 读取。编译预览只说明 shell 的写法。运行前还要核实依赖和文件覆盖风险，详见[检查步骤](flow-dependencies.cn.md#通过-mcp-查看步骤)。
 
 ## 帮助文本
 
-每个 app 都应该包含 `docs/help.md`。构建后的命令在下面这种情况下会输出这个文本：
-
-```sh
-taf-my-tool --help
-```
-
-帮助文本是普通终端输出，不是渲染后的 Markdown。即使不渲染 Markdown，也应该可读。
+在 `docs/help.md` 中用纯文本说明 app 的用法，确保不渲染 Markdown 也能读懂。构建后，启动器的 `--help` 直接显示快照中的这份帮助，不运行上游程序。`taf run --help` 显示的则是 `taf run` 自身的用法。
 
 ## 检查、运行、构建
 
-在 app 项目中：
+以下示例使用 `my-tool` 项目（`0.1.0-r1`）。请将示意镜像和命令替换为实际值，用上面的薄 wrapper 替换主文件中的示例 `echo`，并填好 `[smoke]`。在项目根目录检查并构建启动器：
 
 ```sh
 taf check
-taf run -- --help
 taf build
 ```
 
-容器化 app 开发时：
-
-```sh
-taf build --image --backend docker
-taf run --backend docker -- --help
-taf build
-```
-
-最后的 `taf build` 会写入：
+`taf build` 不构建镜像，也不安装命令。如果项目声明了镜像和 Dockerfile，且需要同时构建镜像和启动器，可将第二行换成 `taf build --all --backend docker`。生成的启动器与冻结快照分别位于：
 
 ```text
 target/taf-my-tool-v0.1.0-r1
 target/.taf-my-tool-v0.1.0-r1/
 ```
 
-生成的命令使用 `target/` 里的冻结快照。
+修改主文件或帮助后，重新运行 `taf build` 才能让启动器使用新内容。
 
 ## 常见模式
 
-把所有参数转发给上游：
+**转发上游选项。** 沿用上面的薄 wrapper：
 
 ```taf
-<taf-app:container:ghcr.io/taffish/tool:1.0.0-r1>
-tool ::*ARGV*::
+<taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
+my-tool ::*ARGV*::
 ```
 
-暴露一个稳定的小接口：
+第一行显示包装帮助，第二行只预览传入 `--help` 后生成的 shell。确认 Docker 可用且有权使用对应镜像后，最后两行分别从当前项目和冻结快照运行 `my-tool --help`。
+
+```sh
+target/taf-my-tool-v0.1.0-r1 --help
+target/taf-my-tool-v0.1.0-r1 --compile --help
+taf run --backend docker -- --help
+TAFFISH_CONTAINER_BACKEND=docker target/taf-my-tool-v0.1.0-r1 -- --help
+```
+
+**提供固定选项。** 将主文件替换成下面的脚本。它要求 `--input`，不再转发 `::*ARGV*::`。`--` 只把后面的参数交给脚本，单传 `-- --help` 不能满足必需参数，也不会显示上游帮助。
 
 ```taf
 ARGS
@@ -424,13 +443,22 @@ ARGS
   4
 
 RUN
-<taf-app:container:ghcr.io/taffish/tool:1.0.0-r1>
-tool --input ::input:: --output ::output:: --threads ::threads::
+<taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
+my-tool --input ::input:: --output ::output:: --threads ::threads::
 ```
 
-通过 `taf run` 或构建后的命令传递 option-like 参数时，使用 `--`：
+先预览当前项目，再重新构建并对照启动器的预览。两次都应看到 `--output result.txt --threads 4`：
 
 ```sh
-taf run -- --input sample.fa
-taf-my-tool -- --help
+taf check
+taf compile -- --input sample.fa
+taf build
+target/taf-my-tool-v0.1.0-r1 --compile --input sample.fa
+```
+
+准备好 `sample.fa`，确认 `result.txt` 和 `another.txt` 不会覆盖已有文件后，再分别试运行：
+
+```sh
+taf run --backend docker -- --input sample.fa
+TAFFISH_CONTAINER_BACKEND=docker target/taf-my-tool-v0.1.0-r1 -- --input sample.fa --output another.txt
 ```

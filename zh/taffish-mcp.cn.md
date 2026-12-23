@@ -2,337 +2,218 @@
 
 [English](../en/taffish-mcp.en.md) | [中文](taffish-mcp.cn.md)
 
-`taffish-mcp` 是随 TAFFISH 分发的 MCP stdio server。它让 AI 客户端以结构化
-方式检查 TAFFISH 项目、查询本地 Hub 状态、读取部分资源、验证或编译 `.taf`
-源码但不执行它、检查 smoke/trust 元数据、按所选容器 backend 预览 app 调用，
-并准备保守的本地包维护方案。MCP 不会运行容器。
+> “请核对我安装的 Scanpy 1.13.1-r1。只想列出可用的数据集，应该用哪个参数？预览一下，别运行。”
 
-它的设计是保守的。接口主要服务于检查、规划和低风险项目维护，不暴露
-`taf run`、`taf publish`、容器镜像构建或其他高影响执行路径。
+`taffish-mcp` 是随 TAFFISH 提供的本机 stdio 服务。上面的问题用一条 `readonly` 连接就够了。以下按 **0.13.0** 说明，使用前请核对客户端实际连接的版本。
 
 ## 目录
 
-- [什么时候使用](#什么时候使用)
-- [安装与验证](#安装与验证)
-- [MCP 客户端配置](#mcp-客户端配置)
-- [特定客户端接入](#特定客户端接入)
-- [当前工具接口](#当前工具接口)
-- [资源](#资源)
-- [Prompts](#prompts)
-- [安全模型](#安全模型)
-- [典型工作流](#典型工作流)
-- [故障排查](#故障排查)
-- [当前边界](#当前边界)
+- [什么时候使用](#什么时候使用) · [安装与验证](#安装与验证) · [客户端配置](#mcp-客户端配置)
+- [模式与工具](#当前工具接口) · [离线参考](#资源) · [Prompts](#prompts)
+- [查用法和预览](#典型工作流) · [执行条件与审批](#安全模型) · [故障排查](#故障排查) · [当前边界](#当前边界)
 
 ## 什么时候使用
 
-当 AI 客户端需要结构化访问 TAFFISH 上下文时，可以使用 `taffish-mcp`：
-
-- 检查本地 TAFFISH 环境和配置
-- 搜索本地 TAFFISH index
-- 在建议安装前解析 app 元数据
-- 检查已安装或已索引 app 的源码、帮助、容器、依赖、smoke 元数据和 trust 状态
-- 在不运行 app 的情况下编译候选 app 调用
-- 读取当前项目的 `taffish.toml` 和 `src/main.taf`
-- 摘要当前项目的用法、帮助、release notes 和本地 artifacts
-- 准备 tool 或 flow 项目方案
-- 在修改文件前调试 TAFFISH 项目
-
-普通命令行使用仍然直接使用 `taf` 和 `taffish`。
+只查公开资料可从 [Hub](taffish-hub.cn.md) 或[随包 Skill](agent-skill.cn.md) 开始，无需注册 MCP。要让助手核对本机安装、解释某个参数组合或检查工作目录中的脚本，再用本机 MCP。只用终端也可以看 [App 参数指南](app-interfaces.cn.md)。
 
 ## 安装与验证
 
-`taffish-mcp` 会由 TAFFISH 安装器和 `taf`、`taffish` 一起安装。
+按[快速开始](quick-start.cn.md#install)安装后，在客户端所在机器检查：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sh -s -- --user
-```
-
-固定版本安装：
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/taffish/taffish/main/install/install-taffish.sh | sh -s -- --version X.Y.Z --user
-```
-
-请把 `X.Y.Z` 替换为要安装的 release 版本。
-
-验证：
-
-```sh
+command -v taffish-mcp
 taf --version
 taffish --version
 taffish-mcp --version
 ```
 
-如果找不到 `taffish-mcp`，先确认安装 bin 目录已经加入 `PATH`。用户级安装通常是：
-
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-```
+终端能找到程序不代表客户端已经接入。安装器不会改写客户端的 MCP 设置。
 
 ## MCP 客户端配置
 
-把 `taffish-mcp` 作为 stdio MCP server 使用。
+以支持 `mcpServers` 的客户端为例。替换为可信程序的绝对路径，无需启动参数。让客户端从目标项目目录启动服务，保存后重连。
 
 ```json
 {
   "mcpServers": {
     "taffish": {
-      "command": "taffish-mcp",
-      "args": []
+      "command": "/absolute/path/to/taffish-mcp",
+      "args": [],
+      "env": {"TAFFISH_MCP_MODE": "readonly"}
     }
   }
 }
 ```
 
-不同 MCP 客户端的配置文件位置不同。server 需要运行在正常 shell 环境中，以便在需要时找到
-`taf`、TAFFISH home 路径和容器 backend 工具。
+<a id="特定客户端接入"></a>
 
-修改 MCP 配置后，有些客户端需要重启或显式 reload MCP servers，新的 server 才会出现。
-如果 `taffish-mcp --version` 在终端中可用，但客户端里还看不到 TAFFISH tools，
-先尝试重新加载客户端侧 MCP 配置。
+### 核对实际连接
 
-Codex、Claude Code、Cursor、Cline 和通用 MCP 客户端示例见
-[在 AI 客户端中使用 TAFFISH MCP](mcp-clients.cn.md)。
+参见[客户端接入指南](mcp-clients.cn.md)。每次接入、升级或回退后，在**该客户端**调用 `taffish_get_version` 并查看 `tools/list`。有多个服务时，按服务名和工具名一起选。Skill 启动的进程与已注册的服务可能不同。
 
-## 特定客户端接入
+- 看 `mode`、`management_enabled`、`execution_enabled` 和实际工具列表。要求只读时，须确认 `readonly`、两项均为 `false` 且工具吻合。仅见 `execution_enabled=false` 不能排除 `classic`。旧版若未报告模式，不能认定只读。
+- 核对 `connection` 的工作目录、安装范围、个人和系统根目录及覆盖设置。需要排查混用时传 `{"includeIdentity":true}`，比较 `identity` 中的程序路径、启动与磁盘摘要及安装收据。`null` 表示未知；文件一致也不能证明发布者身份。
 
-本文档是 `taffish-mcp` 暴露能力的参考。具体客户端接入说明单独维护在
-[在 AI 客户端中使用 TAFFISH MCP](mcp-clients.cn.md)。
+<a id="当前工具接口"></a>
 
-客户端配置示例生成并最后检查于 2026-05-12。MCP 客户端配置格式可能变化，所以在新机器或新客户端版本上配置时，
-应始终对照对应客户端的官方文档。
+## 先选模式，再选工具
 
-官方 MCP 配置参考：
+进程启动时由 `TAFFISH_MCP_MODE` 决定。未设置时为 `classic`，不认识的值回退到 `readonly`。助手不得自行切换模式来获取权限。
 
-| 客户端或标准 | 官方参考 |
+| 模式 | 允许的操作 |
 | --- | --- |
-| MCP stdio 传输 | [Model Context Protocol transport specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) |
-| Codex | [OpenAI Codex MCP documentation](https://developers.openai.com/codex/mcp) |
-| Claude Code | [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp) |
-| Cursor | [Cursor MCP documentation](https://docs.cursor.com/en/context/mcp) |
-| Cline | [Cline MCP server configuration](https://docs.cline.bot/mcp/adding-and-configuring-servers) 和 [Cline CLI configuration](https://docs.cline.bot/cline-cli/configuration) |
+| `readonly` | 查询、验证、编译和预演，无管理写入或执行。 |
+| `classic` | 还可按授权更新索引、管理安装、创建和构建项目。执行关闭。 |
+| `execute` | 无管理写入。配好执行器后，可为合格计划申请独立审批、启动已批准的任务、查回执。 |
 
-## 当前工具接口
+各模式均可用 `taffish_plan_install` 和 `taffish_plan_uninstall` 预演。传一个 `target` 或非空数组 `targets`，只有单个目标可带 `version`。**不要传 `dryRun`**，即使是 `true` 也会被拒绝。预演安装时逐项查看 `path_effects` 和 `dependency_preview`，核对哪些路径会被替换、哪些直接依赖尚未解析。实际批量操作中途失败时，先前的更改仍会保留。
 
-当前 MCP tools 对应 `taf` 的安全子集、部分 app inspection 操作，以及部分项目生命周期操作。
+读取个人历史前请先征得许可，记录可能包含共享 App 的运行信息。`resources/list` 只列出资源，`resources/read` 读取 `taffish://history` 时会返回最近 20 条记录。用 `taffish_list_history` 查询时，省略 `scope` 或传 `"scope":"user"`。`"scope":"system"` 和 `systemHome` 都会被拒绝。用户要查系统历史时，不要改查个人记录。
 
-环境与配置：
+只有 `classic` 提供以下五项管理操作，更改前请先征得同意。
 
-| Tool | 作用 |
-| --- | --- |
-| `taffish_get_version` | 返回已安装的 `taffish-mcp` 版本。 |
-| `taffish_get_help` | 返回 MCP server 的简短帮助信息。 |
-| `taffish_check_environment` | 只读诊断。0.11.0 支持 `check=environment`（默认）、`check=index`（索引缓存）、`check=hub`（已安装文件）。只有 hub 支持可选的 `targets` 数组，不修复或运行 app。 |
-| `taffish_get_config` | 返回当前生效的 TAFFISH 运行时配置。 |
-| `taffish_get_config_paths` | 返回 TAFFISH 配置文件路径。 |
+- `taffish_install_app` 和 `taffish_uninstall_app` 默认 `dryRun: true`，改成布尔值 `false` 才实施。安装可能下载依赖和描述包。逐项核对结果中的 `installed_p` 和 `interface`。
+- `taffish_update_index` 默认只刷新索引并记录来源。传 `syncInterfaceCatalog: true` 才会额外尝试核验并缓存 `catalog.json`。请单独看 `interface_catalog.status`：即使索引已保存，清单同步仍可能返回 `failed`。两种方式都不下载资料 ZIP，也不替换已启用的参数资料。
+- `taffish_create_project` 创建文件；`taffish_build_project` 写入启动器和快照，构建 Flow 即使缓存命中也可能改写 `taffish.toml` 的 `[dependencies]`，移除旧条目和注释。
 
-TAF 源码/文件编译器辅助工具：
+### 软件已是最新版，参数资料也最新吗？
 
-| Tool | 作用 |
-| --- | --- |
-| `taffish_validate_source` | 验证给定 `.taf` 源码字符串，不执行生成的 shell。 |
-| `taffish_validate_file` | 验证 `.taf` 文件路径，不执行生成的 shell。 |
-| `taffish_compile_source` | 编译给定 `.taf` 源码字符串并返回 shell 代码，但不运行。 |
-| `taffish_compile_file` | 编译 `.taf` 文件路径并返回 shell 代码，但不运行。 |
-| `taffish_summarize_source` | 对给定 `.taf` 源码字符串做结构摘要。 |
-| `taffish_summarize_file` | 对 `.taf` 文件路径做结构摘要。 |
+在任一模式下向 `taffish_check_outdated` 传 `{"target":"scanpy","scope":"user"}`。它只读本机记录。即使 `items` 中的软件状态是 `current`，某个已安装版本的资料仍可能是 `outdated`。
 
-对于 compile 工具，如果 backend 选择很重要，优先显式传入 `containerBackend`。
-如果没有传入这个参数，则会在 MCP server 环境中设置时使用
-`TAFFISH_CONTAINER_BACKEND=apptainer|podman|docker`。显式 `containerBackend`
-始终具有更高优先级。
+在 `interfaces` 中按 `name` 和 `version_id` 找到该版。先看 `status` 和 `reason`，再对比已启用的资料（`active`）和索引推荐的资料（`recommended`）。若推荐来自 Catalog，`cached` 表示本机是否已缓存 ZIP，`requires_fetch` 表示更新是否还需下载。缓存不等于启用。
 
-Hub 与 index：
+单独更新资料和修复安装都只能用 CLI。请在原安装范围内预演，系统安装加 `--system`。把 `APP`、`VERSION-ID` 换成包名和完整版本（含 `-rN`）。版本 ID 本身若以小写 `v` 开头，再在前面加一个 `v`。
 
-| Tool | 作用 |
-| --- | --- |
-| `taffish_update_index` | 更新本地 TAFFISH index，会向 TAFFISH home 写入 index 文件。 |
-| `taffish_search_apps` | 从本地 TAFFISH index 搜索 apps。 |
-| `taffish_get_app_info` | 从本地 index 解析 app、command 或 artifact，并返回版本记录。 |
-| `taffish_list_apps` | 列出已安装 apps 或 index 中的 online apps。 |
-| `taffish_locate_app` | 显示已安装 app 或 command 的本地路径和元数据。 |
-| `taffish_list_history` | 读取本地 TAFFISH 运行历史，不清理 history。 |
+- **只更新资料**：`taf upgrade --interfaces APP VERSION-ID --dry-run`。核对推荐的资料并获准后，把 `--dry-run` 换成 `--yes`。
+- **安装本身损坏**：`taf install APP VERSION-ID --repair --dry-run`。另行获准后去掉 `--dry-run`。不要用 MCP 强制重装或卸载来代替修复。
 
-App inspection 与调用规划：
+<a id="资源"></a>
 
-| Tool | 作用 |
-| --- | --- |
-| `taffish_resolve_app` | 使用本地 index 和安装元数据解析 app、command alias 或 version-pinned artifact command。 |
-| `taffish_inspect_app` | 检查 index 元数据，并在本地 source 已安装时读取 `taffish.toml`、`src/main.taf` 和 `docs/help.md`。 |
-| `taffish_summarize_app_usage` | 返回面向 AI 的 app 用法数据，包括 command、args、help、containers、dependencies、smoke 元数据和 trust 状态。 |
-| `taffish_compile_app_invocation` | 验证候选 app 参数，并把已安装 app 的 `main.taf` 编译为 shell，但不运行。 |
+## 离线查语言和项目规则
 
-`taffish_compile_app_invocation` 使用相同的 backend 优先级：先使用显式
-`containerBackend`，再使用已设置的 `TAFFISH_CONTAINER_BACKEND`，最后使用
-TAFFISH 正常的运行时 backend 选择。
+用 `resources/list` 查看资源。读取 `taffish://docs/reference`，或向 `taffish_get_help` 传 `{"topic":"reference"}`，即可看到随程序内置的英文目录，无需源码目录。以下 JSON 均为**工具参数**，不是 shell 命令。
 
-对于容器化 app，inspection 和 usage summary 会在可用时暴露 index 层的
-`container.digest`、`container.platforms`、`smoke`、`trust` 和 `source.commit`。
-MCP 不运行 smoke tests、不拉取镜像、不启动容器；它只暴露本地 TAFFISH 和
-Hub/index 已记录的元数据。
+从当前服务的目录复制节名。若该构建缺少下例章节，可去掉 `section`，按 `topic` 翻页。
 
-安装与卸载规划：
+例如，检查 `::$1::` 这样的必填位置参数时，向 `taffish_get_help` 传：
 
-| Tool | 作用 |
-| --- | --- |
-| `taffish_install_app` | 从本地 index 安装 app 或 command。出于安全考虑默认 `dryRun=true`。 |
-| `taffish_uninstall_app` | 卸载本地 app 或 command。出于安全考虑默认 `dryRun=true`。 |
-| `taffish_check_outdated` | 比较本地 Hub 安装和当前本地 index，报告可升级项，但不安装。 |
-| `taffish_plan_install_all` | 规划批量 `taf install --all` 操作，可以限制为 tools 或 flows。 |
-| `taffish_plan_upgrade` | 规划本地已安装 Hub app 的升级；真正的 CLI 升级仍需要用户在 MCP 外显式确认。 |
-| `taffish_plan_prune` | 在 0.11.0 中，只有同源的 index 推荐已安装且验证通过时，才规划删除可靠判定更旧的同源版本；不执行删除。 |
+```json
+{"topic":"arguments","section":"Required Positional Arguments","limit":256}
+```
 
-维护规划仍然只读。MCP 没有执行 `install --repair` 的工具或参数；显式修复是独立
-的 CLI 操作。这不改变 `taffish_update_index` 等现有本地写工具。内置中英文影响
-人类可读帮助，不改变 MCP 工具名或协议数据。
+`taffish_get_help` 的 `offset`、`limit` 和 `nextOffset` 都按字符计算。保持主题和章节不变，把返回的 `nextOffset` 作为下一次的 `offset`，直到 `null`。想看简短的管道示例，可查 `topic=flow` 和 `section=Quick start`。其他主题还有 `language`、`project-spec`、`shell` 和 `containers`。
 
-项目操作：
+源码和文件编译工具每次接受的源文本上限为 1 MiB，按 UTF-8 字节计算。App 和项目的检查、用法摘要工具可传 `helpMaxBytes`。只有 `taffish_inspect_project` 还可传 `releaseMaxBytes`。两项上限也按 UTF-8 字节计算，默认各为 262144，须传非负 JSON 整数，传零返回空文本。
 
-| Tool | 作用 |
-| --- | --- |
-| `taffish_create_project` | 在当前目录创建新的 TAFFISH app 项目，会写入文件。 |
-| `taffish_check_project` | 检查当前 TAFFISH app 项目，只读。 |
-| `taffish_inspect_project` | 检查当前项目的 manifest、`src/main.taf` 摘要、`docs/help.md`、`release.md` 和本地 artifacts，只读。 |
-| `taffish_summarize_project_usage` | 返回面向 AI 的当前项目用法数据，包括 command、args、help、containers、dependencies、smoke 元数据和本地 trust notes，只读。 |
-| `taffish_compile_project` | 编译当前项目并返回生成的 shell，不执行它。 |
-| `taffish_build_project` | 构建当前项目的命令 wrapper。容器镜像构建刻意不暴露。 |
-
-`taffish_compile_project` 也支持对泛化容器标签进行显式 backend 选择。这让 AI 辅助
-编译预览与已安装的 `taf-*` 命令和本地 `taffish` 编译保持一致。
-
-## 资源
-
-`taffish-mcp` 暴露部分只读 resources：
-
-| URI | 内容 |
-| --- | --- |
-| `taffish://config` | 当前生效的 TAFFISH 运行时配置。 |
-| `taffish://index/summary` | 本地 TAFFISH index 摘要。 |
-| `taffish://installed` | 已安装 TAFFISH apps 和 commands。 |
-| `taffish://history` | 最近的本地 TAFFISH 执行历史。 |
-| `taffish://project/current/taffish.toml` | 当前项目 manifest。如果工作目录位于 TAFFISH 项目内则可用。 |
-| `taffish://project/current/src/main.taf` | 当前项目主 `.taf` 脚本。如果存在则可用。 |
-| `taffish://project/current/docs/help.md` | 当前项目帮助文档。如果存在则可用。 |
-| `taffish://project/current/release.md` | 当前项目 release notes 草稿。如果存在则可用。 |
-| `taffish://project/current/summary` | 当前 TAFFISH 项目的结构化摘要。 |
-| `taffish://docs/taf-language` | 本地 TAFFISH 语言文档，需要可用的源码 checkout。 |
-| `taffish://docs/project` | 本地 TAFFISH 项目文档，需要可用的源码 checkout。 |
-| `taffish://mcp/help` | TAFFISH MCP tools、resources 和安全用法摘要。 |
-| `taffish://mcp/tools` | 当前 server 暴露的机器可读 MCP tool schemas。 |
-| `taffish://mcp/tool-groups` | MCP tools 的简明分组和推荐用途。 |
-| `taffish://mcp/safety` | TAFFISH MCP tools 的安全策略和边界。 |
-| `taffish://compiler/help` | TAFFISH MCP 暴露的源码/文件编译器工具用法。 |
-| `taffish://language/taf-examples` | 面向 AI 客户端的小型 TAF 示例。 |
-| `taffish://hub/install-model` | TAFFISH MCP 如何处理 index、install、uninstall 和本地 commands。 |
-| `taffish://mcp/app-inspection-model` | AI 客户端如何检查、理解并安全编译 taf-app invocation。 |
-| `taffish://mcp/project-inspection-model` | AI 客户端如何检查、调试并安全编译当前 TAFFISH 项目。 |
-
-如果 MCP 客户端不是从 TAFFISH 源码 checkout 中启动，而又需要读取本地文档资源，可以设置
-`TAFFISH_SOURCE_DIR`。
+用 `taffish://mcp/tools` 查工具定义，用 `taffish://mcp/safety` 查权限。`taffish://installed`、`taffish://index/summary` 和 `taffish://project/current/summary` 分别反映本机安装、索引和当前项目，可能包含私有信息。
 
 ## Prompts
 
-server 也提供一些可复用 prompts：
+用 `prompts/list` 查看可用模板，用 `prompts/get` 取得引导。例如 `inspect-taffish-app` 检查 App，`explain-taf-source` 解释源码，`debug-taffish-project` 帮助排错。`prepare-taffish-publish` 只引导发布前检查。模板不授予写入或执行权限。
 
-| Prompt | 作用 |
-| --- | --- |
-| `create-taffish-tool` | 引导把一个生信命令封装为 TAFFISH tool 项目。 |
-| `create-taffish-flow` | 引导把已安装 TAFFISH apps 组合成 flow 项目。 |
-| `debug-taffish-project` | 先使用项目检查和源文件上下文分析 TAFFISH 项目，再建议修复。 |
-| `explain-taf-script` | 从 tags、参数、容器和依赖等角度解释 TAF 脚本。 |
-| `explain-taf-source` | 通过验证、摘要和编译辅助工具解释 TAF 源码字符串或本地 `.taf` 路径。 |
-| `write-safe-taf-source` | 起草 TAF 源码，并在不执行生成 shell 的情况下验证或编译它。 |
-| `inspect-taffish-app` | 在建议使用、安装或组合进 flow 前检查已索引或已安装的 taf-app。 |
-| `prepare-taffish-publish` | 在不运行 `taf publish` 的情况下准备发布检查。 |
+<a id="典型工作流"></a>
 
-## 安全模型
+## 从本机用法到调用预览
 
-MCP 接口刻意保持较窄。
+### 1. 找到实际安装的版本
 
-它不暴露：
+分别向 `taffish_locate_app` 和 `taffish_get_app_interface` 传入：
 
-- `taf run`
-- `taf publish`
-- 容器镜像构建
-- 直接 shell 执行
-- 任意文件删除
-- 任意命令执行
+```json
+{"target":"scanpy","version":"1.13.1-r1","scope":"user"}
+```
 
-TAF 源码/文件编译器工具是只读工具。它们可以解析、验证、摘要或把源码编译为 shell
-文本，但不会执行编译后的 shell。
+前者查安装，后者离线读取该安装已启用的 `help-v1` 描述，无需可写的临时目录。核对 `version_id` 和 `app.version`。共享安装须另查 `scope: "system"`，即使服务本身来自共享目录。`taffish_get_app_info` 的 `record.interface` 是本地索引的推荐，不能证明已经安装或启用。把某次源码提交归到本机 App 前，先在 `taffish_inspect_app` 中核对 `trust.origin_kind` 和 `trust.source_commit_verified`。
 
-部分工具被显式调用时仍然会写入本地文件，例如 `taffish_update_index`、`taffish_create_project`
-和 `taffish_build_project`。安装和卸载工具默认 `dryRun=true`。AI 客户端在调用会写入文件的工具前，仍应该请求用户确认。
+版本要带 `-rN`。也可直接把定位结果中的 `artifact_name` 作为 `target` 并省略 `version`。特别注意：`version` 会去掉一个小写 `v` 标签前缀；版本 ID 本身若为 `v1.2.3-r1`，传 `vv1.2.3-r1`。
 
-## 典型工作流
+### 2. 从入口查到参数
 
-检查本地环境：
+继续调用 `taffish_get_app_interface`。保留原来的 `target`、范围和版本，带回 `interfaceSha256` 和 `provenanceSha256`，分别固定描述内容和来源证据。查询工具不接受名为 `appRef` 的参数。
 
-1. 调用 `taffish_check_environment`。
-2. 读取 `taffish://config`。
-3. 必要时调用 `taffish_get_config_paths`。
+1. 从 `entries[].id` 选 `entry`，只有明确声明的 `#main` 可作默认入口。若本版返回 `#datasets`，选它查看用法和参数。即使 ID 或键名超过 512 个字符，也要完整传回。
+2. 从 `scenarios[].key` 和 `parameters[].id` 取值。加上 `"scenario":"list"` 和 `"parameter":"listDatasets"` 核对该用法的开关、规则和结果。只查参数不会返回场景。`common` 列常用项，必填条件要查类型、默认值和规则。
+3. 在同一连接上原样重传选择条件和摘要，把 `nextOffset`、`nextCursor` 作为 `offset`、`cursor` 传回，直到 `nextCursor=null`。出现 `fragment` 时，游标可能前进而偏移量不变。按顺序拼齐同一页，校验合并后 UTF-8 字节的 `frameSha256` 再解析。更换选择或游标过期重查时去掉 `queryId`、`cursor` 和 `offset`。
 
-搜索并解释 app：
+### 3. 预览参数组合
 
-1. 如果 index 缺失或过旧，调用 `taffish_update_index`。
-2. 调用 `taffish_search_apps`。
-3. 对选中的 app 调用 `taffish_resolve_app`。
-4. 调用 `taffish_summarize_app_usage` 获取 command、args、help、containers 和 dependencies。
-5. 推荐容器化 app 进入可复现流程前，检查返回的 smoke/trust 字段。
-6. 需要原始 `taffish.toml`、`src/main.taf` 或 `docs/help.md` 时，调用 `taffish_inspect_app`。
-7. 需要验证候选参数时，调用 `taffish_compile_app_invocation`，但不运行 app。
-8. 当用户需要特定 Docker、Podman 或 Apptainer 编译预览时，传入 `containerBackend`。
+若本机确实返回上述入口和用法，把下面两个占位符换成**同次本机查询**的摘要，并核对 `appRef` 和 `scope` 后再传给 `taffish_plan_invocation`。
 
-调试项目：
+```json
+{
+  "kind": "app",
+  "appRef": "taf-scanpy-v1.13.1-r1",
+  "scope": "user",
+  "interfaceSha256": "<interfaceSha256>",
+  "provenanceSha256": "<provenanceSha256>",
+  "entry": "#datasets",
+  "scenario": "list",
+  "values": {"listDatasets": true}
+}
+```
 
-1. 调用 `taffish_inspect_project`。
-2. 读取 `taffish://project/current/taffish.toml`。
-3. 读取 `taffish://project/current/src/main.taf`。
-4. 需要时读取 `taffish://project/current/docs/help.md` 或 `taffish://project/current/release.md`。
-5. 调用 `taffish_check_project` 做严格校验。
-6. 如果是容器化项目，检查项目摘要中的 `[smoke]` 元数据，并在发布前替换所有占位。
-7. 调用 `taffish_compile_project` 检查生成的 shell，但不执行它。需要后端特异的容器代码时，传入 `containerBackend`。
-8. 在编辑文件前提出最小修改建议。
+`--list-datasets` 是命令行选项，`listDatasets` 才是参数 ID。不要传 `{"--list-datasets":"true"}`，也不要把 App 参数塞进 `args`。保留 `0`、`false` 等原始类型，未指定的参数省略。示例不会自动作为默认值。
 
-准备项目发布：
+先看 `structuredContent` 外层的 `status` 和 `executionEligible`。正常预览也可能没有 `ok` 字段。即使 `isError=false`，也可能缺少输入或参数无效。
 
-1. 调用 `taffish_summarize_project_usage`。
-2. 调用 `taffish_inspect_project` 检查 manifest、source、help、release notes、artifacts、Dockerfile 和 workflow 状态。
-3. 调用 `taffish_check_project`。
-4. 只有用户明确同意本地写入时，才调用 `taffish_build_project`。
-5. 不通过 MCP 运行 `taf publish`。
+- 有 `binding` 时，查看 `binding.diagnostics` 和 `binding.assessment.effects`。否则直接看外层的 `diagnostics` 和可能返回的 `assessment.effects`。缺少这些字段时，仍不能排除覆盖文件等风险。
+- 本例外层 `argv` 应为 `["taf-scanpy-v1.13.1-r1","scanpy-prepare-datasets","--list-datasets"]`，`executed=false`。`binding.argv` 首词为描述中的 `taf-scanpy`。请勿把 `argv` 用空格拼成 shell 命令。
+- `preview_only` 只表示预览。传入 `context` 时，即使值为 `{}`，也只可预览。
 
-检查 TAF 源文件：
+### 4. 另查包装命令、脚本或 Flow
 
-1. 调用 `taffish_validate_file`。
-2. 调用 `taffish_summarize_file` 解释结构。
-3. 如果需要审阅 shell 输出，调用 `taffish_compile_file`。
-4. 人工查看生成的 shell，但不执行它。
+- 只想看包装层如何编译，可向 `taffish_compile_app_invocation` 传相同的 `target`、版本、范围和 `"args":["scanpy-prepare-datasets","--list-datasets"]`。需要匹配的本地索引记录和已安装源码。编译成功也只是 `compiled=true`，`executed=false`，`app_option_validity=unknown`，不能推翻参数检查失败。
+- 用 `taffish_validate_source` 和 `taffish_compile_source` 检查草稿。查看 `structuredContent.ok`、错误消息和可用的 `error.hint`。例如在 `<taffish>` 下写 `cat ::$1::`，缺第一个值会验证失败。传 `"args":["demo reads.txt"]` 虽能编译，却生成 `cat demo reads.txt`，空格会让 shell 把文件名拆开。详见 [TAF 教程](taf-script-tutorial.cn.md)。
+- 查询 `taffish_inspect_project` 时，先确认 `project.ok`，再根据 `paths.main_file` 判断声明的入口。项目检查失败时，请直接核对 `taffish.toml` 的 `[package].main`。资源 `taffish://project/current/src/main.taf` 始终指向这个固定路径。
+- 已保存脚本或项目可用 `taffish_plan_invocation`，分别传 `kind: "file"` 和 `path`，或 `kind: "project"` 和 `startDir`。`args` 为字符串数组；用 `inputs`、`outputs` 列出文件。`stdin` 只能指定输入文件，省略表示 EOF，不读取协议流。
+
+**查看 Flow 各步，不运行流程。**
+
+1. 向 `taffish_summarize_file` 传 `path`，或向 `taffish_summarize_source` 传 `source`。先看 `flow.issues`，再看各步的 `streams` 和按顺序列出的 `redirects`。在 `a | b < file` 中，`b` 从文件读取。遇到 `shell=partial` 或 `streams=null` 时，先查看编译生成的 shell 再判断数据去向。
+2. 加上 `step: 1` 重查源码中的第一处内联调用。核对 `flow.child.status` 和选中的版本，再把 `flow.child.help_query` 传给 `taffish_get_app_interface`。在 `classic` 下传入的 `userHome` 或 `systemHome` 只对本次摘要有效。后续要连接配置了同一安装根目录的服务。
+3. 若已声明槽位，用父级入口、场景、摘要和 `slot` 查询。当 `slotResolution.helpResolved` 为真时，直接用 `slotResolution.helpQuery` 的原始内容查询子级帮助。继续查下一层槽位时，才加上返回的 `trail`、子级场景和槽名。父级预览和子级帮助都不能证明实际参数转交或数据流。
+
+<a id="安全模型"></a>
+
+## 何时可以申请执行
+
+只查用法到此即可。确需运行时，先读[安全模型](security-model.cn.md)和[客户端配置](mcp-clients.cn.md)。若助手或其他连接能改动审批记录、可信程序或策略，或能在同一账号任意运行命令，不能保证独立审批，请保持只读。
+
+由可信启动方在单独的 `execute` 连接上指定：
+
+- `TAFFISH_MCP_RUNNER` 使用启动服务的同一个可信程序的绝对路径。路径末尾须为 `taffish-mcp` 或以 `taffish-mcp-` 开头，使用符号链接时也检查链接名。另一份副本即使内容相同也会被拒绝。
+- `TAFFISH_MCP_ENGINE` 须指向本机引擎的绝对路径。文件名必须是 `docker` 或 `podman`，后者仅限 Linux。即使 `execution_enabled=true`，也须用 `taffish_check_execution` 检查引擎。
+- `TAFFISH_MCP_STATE` 须填写已有目录的真实绝对路径。目录须归运行服务的账户所有，权限恰为 `0700`。状态目录与工作区须为不同目录，且互不包含。
+- Docker 通过本机 Unix 套接字连接。服务启动环境中的 `DOCKER_HOST`、`DOCKER_CONTEXT`、`CONTAINER_HOST` 和 `CONTAINER_CONNECTION` 应未设置或为空。
+- 用 `TAFFISH_MCP_IMAGE` 固定一个已核准的完整本地镜像 ID，或用 `TAFFISH_MCP_IMAGES` 指定 1 至 64 个互不重复的 ID，逗号分隔。二者只选其一。未声明镜像时必须用前者。镜像须提供 `/bin/sh`、`ln`、`wc` 和 `cat`，不可带隐式卷。声明的镜像还须满足 `Config.Entrypoint` 未设置或为空。
+
+一次仅用一个镜像，不联网、不拉取镜像、不挂载宿主项目或家目录。输入按只读方式复制，须为无其他硬链接的普通文件。不支持目录树、嵌套容器或 Apptainer 执行。
+
+输入和输出只能用文件名，例如 `reads.fastq`，不能带 `data/` 等目录。每个名称限 1 至 128 个字符，首字符须为 ASCII 字母、数字或下划线，后续还可用空格、点、加号和连字符。输入和输出合计不得超过 `maxFiles`，且忽略大小写后不能重名。指定 `stdin` 时，大小写须与已声明的输入名完全一致。
+
+App 仅 `help-v1` 的 `dispatch=program` 入口能进入执行审核。`host` 和 `flow` 只能预览。默认还要求已安装的工具有来源提交和匹配的单一声明镜像。文件、本地项目、已安装 Flow 中的程序入口，以及缺少来源提交或声明镜像的 App，还需受信启动方明确设置 `TAFFISH_MCP_ALLOW_CODE=1`。这不能绕过入口限制、其他检查或审批。
+
+### 从送审到查回执
+
+1. 在 `execute` 连接调用 `taffish_check_execution`，参数为 `{}`。`disabled` 表示无执行接口；`blocked` 时查 `issues[].next`；`checked` 只是初检通过；`needs_plan` 要用具体计划检查镜像。重新核对安装和描述，**在这条连接上**重新规划。`resources` 只能收紧启动时 `TAFFISH_MCP_LIMITS` 设定的上限或默认上限。
+2. 只有 `executionEligible=true` 才可继续。用 `planId` 调 `taffish_get_plan_summary` 核对冻结版本、参数、输入摘要、镜像、输出、限额和到期时间。用原 `planId` 和 `requestKey` 调 `taffish_request_run_review`，此步只送审。保持连接；服务只保留最近 16 个计划，从签发起最多 10 分钟，送审不延期。
+3. **用户本人**在同一工作目录的独立终端配置相同的 `TAFFISH_MCP_RUNNER` 和 `TAFFISH_MCP_STATE`，核准计划 ID 后替换下方占位符。查看完整程序和输入、输出及限制；同意才输入提示要求的摘要前缀，其他回答表示拒绝。助手、自动化和客户端确认都不能代批。
+
+```sh
+"$TAFFISH_MCP_RUNNER" approve REPLACE_WITH_PLAN_ID
+```
+
+4. 用 `requestKey` 调 `taffish_get_run_result`。`executionStatus=awaiting_approval` 时，`approvalStatus=pending` 就等待，`approved` 才可用原来两个标识调用 `taffish_start_approved_run`。拒绝即停止。每个计划最多启动一次。旧工具 `taffish_run_plan` 在批准后可能启动任务，切勿用它轮询。
+5. 用 `runId` 或 `requestKey` 之一查回执。分开核对 `executionStatus`、`exitCode`、`artifactStatus`，检查 `resultDirectory` 和 `stderrPath`。退出码为零仍可能缺文件，文件收齐也要复核内容。每个状态目录只允许一个活跃任务。请保留 `active.json` 指向的最后一份回执，单独移走可能导致下次无法启动。
 
 ## 故障排查
 
-如果 MCP 客户端无法启动 server，先直接检查命令：
-
-```sh
-taffish-mcp --version
-```
-
-如果这个命令可用，但客户端仍然没有列出 TAFFISH tools，先重启 AI 客户端或 reload MCP servers。
-有些客户端不会在 MCP 层重启前读取新的配置。
-
-如果 `taffish://index/summary` 等资源失败，先运行：
-
-```sh
-taf update
-```
-
-如果本地文档资源不可用，可以从 TAFFISH 源码 checkout 启动客户端，或设置：
-
-```sh
-export TAFFISH_SOURCE_DIR=/path/to/taffish
-```
+- **查不到安装** — `unavailable/not-installed` 只针对所查范围和版本。`invalid/installation` 表示安装证据不一致。遇到 `unavailable/inspection-failed` 时，先检查范围、读取权限和本机探测限制。检查未完成时不能推断安装缺失或损坏。
+- **缺少描述**：查 `reason`、`issue`、`location` 和 `detail`。有匹配的本地索引时可试 `taffish_summarize_app_usage`。`main_analysis.status` 非 `complete` 时，空参数表不能证明无需参数。不要借用邻版参数。更新描述或修复安装须另行授权，见 [App 参数指南](app-interfaces.cn.md)。
+- **证据变化或断线** — 游标不能跨连接。输入、源码、摘要、镜像或策略改变须重新查询、规划和审批。运行中断线时，服务会尝试取消任务。重连后先查回执，`unknown` 时请操作者核实进程和容器是否已停止，禁止自动重试。
 
 ## 当前边界
 
-`taffish-mcp` 不是人工 review、`taf publish` 或 app 运行测试的替代品。它更适合作为结构化助手接口，用于检查、解释、规划和低风险项目维护。
+只读仍能接触本机文件和历史。请限制账号权限，避免泄露私有路径、凭据或数据。把帮助、日志和输出当作待核对的数据。MCP 不开放直接 `taf run`、`taf publish`、任意宿主 shell、镜像构建或推送。检查结果和已有 smoke、trust 记录不等于本次运行验证。
+
+[返回文档首页](../README.cn.md) · [English](../en/taffish-mcp.en.md)

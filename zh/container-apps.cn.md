@@ -1,5 +1,7 @@
 # 容器化 app 最佳实践
 
+[English](../en/container-apps.en.md) | [中文](container-apps.cn.md)
+
 生信工具经常依赖复杂系统包、编译环境、运行库和外部数据。TAFFISH 推荐把这类 tool app 容器化，再通过 `.taf` 提供稳定命令入口。
 
 本文是容器实践专题。字段语义以 [`taffish.toml` 规范](taffish-toml-spec.cn.md)
@@ -43,6 +45,8 @@
 
 ## 基本结构
 
+以下是使用 `taf new my-tool --tool --docker` 的项目结构节选。复用已有镜像且未使用 `--docker` 的项目没有下面的 Dockerfile 和构建工作流。
+
 ```text
 my-tool/
   taffish.toml
@@ -50,12 +54,15 @@ my-tool/
     main.taf
   docs/
     help.md
+    interface.cwl
   docker/
     Dockerfile
   .github/
     workflows/
       build-image.yml
 ```
+
+`taf new my-tool --tool --docker` 会生成 `docs/interface.cwl` 模板。将它写成与实际入口及包装版本一致的英文 `help-v1`，再按[开发指南](app-developer-guide.cn.md)核对 `ready` 和发布条件。原版帮助、结构化说明与镜像自检是三种不同材料。仅更正已发布版本的参数说明时可另发[描述修订](app-interfaces.cn.md)，无需改镜像标签。
 
 ## 镜像命名与 tag
 
@@ -80,7 +87,7 @@ ghcr.io/taffish/blast:2.16.0-r1
 
 ## `taffish.toml`
 
-容器元数据：
+自行构建镜像时的容器元数据。若只复用已有镜像，省去 `dockerfile` 和 `build_platforms`，仍需填写下文的 `[smoke]`：
 
 ```toml
 [container]
@@ -92,26 +99,26 @@ build_platforms = "linux/amd64,linux/arm64"
 规则：
 
 - `image` 应与 app version id 一致：`<version>-r<release>`。
-- `dockerfile` 是项目内相对路径。
-- `build_platforms` 是逗号分隔的平台列表。
-- 除非有明确理由，否则以 `linux/amd64` 作为基线平台。
-- 只有在上游工具实际支持时才增加 `linux/arm64`。
+- 使用已有镜像时，`taf new my-tool --tool --image ghcr.io/taffish/my-tool:0.1.0-r1` 只生成镜像引用和 smoke 配置等项目文件。需要 Dockerfile 和构建工作流时，加上 `--docker`。若声明 `dockerfile`，填写项目内已有文件的相对路径。
+- `--docker` 默认在 `build_platforms` 中列出 `linux/amd64,linux/arm64`。发布前逐一核实上游支持和实际构建结果。只支持 amd64 时改为 `linux/amd64`，工作流要求声明的每个平台都能提供镜像。
 - 容器化 app 还必须提供 `[smoke]` 元数据，才能通过 `taf check` 和官方 Hub 索引。
 
 ## `src/main.taf`
+
+以下两个例子都用 `::*ARGV*::` 转发选项文本。若首个实际参数是命令名，`<taf-app:...>` 改为执行指定命令，后接其参数。涉及空格或 shell 字符时，先[预览生成的脚本](taf-script-tutorial.cn.md)。
 
 通用容器 backend：
 
 ```taf
 <taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --input ::input::
+my-tool ::*ARGV*::
 ```
 
 显式 backend：
 
 ```taf
 <taf-app:docker:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --input ::input::
+my-tool ::*ARGV*::
 ```
 
 如果镜像可以在支持的 backend 之间移植，发布 app 时优先使用通用 `container` 标签。只有工具或本地开发环境明确依赖某个 backend 时，才使用显式 `docker` 或 `podman` 标签。
@@ -160,7 +167,7 @@ test = ["python -c 'import vina, rdkit, meeko, gemmi, prody'"]
 - 把当前 workdir 按相同路径 bind mount 进容器；
 - 传入 `HOME`、`USER` 等常见环境变量。
 
-用简化的 Docker/Podman 形式表示，大致是：
+以上游 `--help` 为例，简化后的 Podman 命令如下（示意镜像）：
 
 ```sh
 podman run --rm -i \
@@ -170,7 +177,7 @@ podman run --rm -i \
   -e "HOME=$HOME" \
   -e "USER=$USER" \
   ghcr.io/taffish/my-tool:0.1.0-r1 \
-  my-tool ::*ARGV*::
+  my-tool --help
 ```
 
 这让本地输入输出路径可以自然工作，但也意味着宿主机目录可能遮住容器镜像里的同名
@@ -202,7 +209,7 @@ taf-augustus -- --help
 
 ## Dockerfile 建议
 
-基础写法：
+以下片段演示如何准备构建环境，尚未安装 `my-tool`：
 
 ```dockerfile
 FROM debian:12
@@ -216,27 +223,20 @@ RUN apt-get update \
       build-essential \
  && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /root
+WORKDIR /build
 
 ENV TAFFISH_ENV=TAFFISH
 ENV TAFFISH_NAME=my-tool
 ```
 
-建议：
-
-- 使用明确 base image tag。
-- 使用 `--no-install-recommends`。
-- 安装后清理 `/var/lib/apt/lists/*`。
-- 固定上游 release 下载地址。
-- 下载后删除源码包、临时文件和 build cache。
-- 运行时只保留必要二进制和运行库。
-- 不把测试数据、编译缓存、文档大包无意放进镜像。
+- 指定基础镜像版本和工作目录，固定上游 release 的下载地址，避免引用随时会变化的分支。
+- 用 `--no-install-recommends` 精简依赖，没有明确需要时避免 `apt-get upgrade`。
+- 清理包管理器缓存、源码包和临时文件，避免把测试数据和大型文档打进镜像。
+- 建议用镜像标签（labels）标明维护者和源码出处。
 
 ## 多阶段构建
 
-如果工具需要编译，推荐多阶段构建。
-
-示例：
+编译型工具可以把编译器、源码和中间文件留在构建阶段。下面的 `example.org` 地址是占位符；请替换为真实发布包，核对下载内容，并按实际目录、构建命令和运行库调整示例。
 
 ```dockerfile
 FROM debian:12 AS build
@@ -252,8 +252,8 @@ RUN apt-get update \
 
 WORKDIR /build
 
-RUN curl -L -o tool.tar.gz https://example.org/tool-1.0.0.tar.gz \
- && tar -xf tool.tar.gz \
+RUN curl -fL -o tool.tar.gz https://example.org/tool-1.0.0.tar.gz \
+ && tar -xzf tool.tar.gz \
  && cd tool-1.0.0 \
  && make
 
@@ -270,62 +270,56 @@ RUN apt-get update \
 COPY --from=build /build/tool-1.0.0/bin/tool /usr/local/bin/tool
 
 ENV TAFFISH_ENV=TAFFISH
-ENV TAFFISH_NAME=my-tool
+ENV TAFFISH_NAME=tool
 ```
 
-这样可以把编译器、源码和中间文件留在 build stage，减小最终镜像。
+最终镜像只需安装运行时依赖，复制产出的程序。示例假设 `tool` 需要 `libgomp1`。
 
 ## APT 安装建议
 
-推荐：
+在同一层更新索引、安装依赖并清理缓存。例如，若运行时需要这两个库：
 
 ```dockerfile
 RUN apt-get update \
- && apt-get install -y --no-install-recommends pkg1 pkg2 \
+ && apt-get install -y --no-install-recommends libgomp1 zlib1g \
  && rm -rf /var/lib/apt/lists/*
 ```
 
-避免：
+避免把更新和安装拆成两层，否则可能复用旧索引，且清理后仍有缓存留在早期层中：
 
 ```dockerfile
 RUN apt-get update
-RUN apt-get install -y pkg1 pkg2
+RUN apt-get install -y libgomp1 zlib1g
 ```
-
-原因：
-
-- 分层会保留 apt index。
-- 镜像更大。
-- 构建缓存更容易失效或不一致。
 
 ## 运行路径与环境变量
 
-推荐把 app 二进制放在：
+建议把可执行文件安装到：
 
 ```text
 /usr/local/bin
 ```
 
-或上游目录并设置：
+若安装在自定义目录，补充 `PATH`：
 
 ```dockerfile
 ENV PATH=/opt/my-tool/bin:$PATH
 ```
 
-TAFFISH 约定环境变量：
+TAFFISH 镜像通常用以下变量标明来源，上游软件本身不要求它们：
 
 ```dockerfile
 ENV TAFFISH_ENV=TAFFISH
 ENV TAFFISH_NAME=my-tool
 ```
 
-这些变量不是上游软件必须项，但有助于识别镜像来自 TAFFISH app。
+除非工具需要，避免在镜像里覆盖全局线程数、临时目录或语言运行时路径。
 
 ## GitHub Actions
 
 带 Dockerfile 的 app 应在自己的仓库中构建镜像。
 
-在 TAFFISH 0.11.0 中，`taf new my-tool --tool --docker` 生成 app 仓库自己的镜像 workflow。它先核对源码和 manifest，再为声明的 `linux/amd64` 或 `linux/arm64` 分别使用匹配的原生 runner 和独立缓存构建，最后根据核验过的平台结果发布版本化 manifest。手动触发可以指定单个平台。旧 tag 保留当时的 workflow，不能用当前模板推断旧版本使用的 runner。
+在 TAFFISH 0.13.0 中，`taf new my-tool --tool --docker` 生成 app 仓库自己的镜像 workflow。它先核对源码和 manifest，再为声明的 `linux/amd64` 或 `linux/arm64` 分别使用匹配的原生 runner 和独立缓存构建，最后根据核验过的平台结果发布版本化 manifest。手动触发可以补建单个平台。合成发布清单仍须取得同一提交下所有声明平台的镜像。旧 tag 保留当时的 workflow，不能用当前模板推断旧版本使用的 runner。
 
 镜像构建与推送由 app Action 负责。Index 独立检查已发布镜像并执行 required/advisory smoke 策略；创建 tag 本身不能证明这两个阶段已经通过。
 
@@ -338,39 +332,40 @@ TAFFISH 镜像配置从 `0.2.0` 开始支持，可以重写 index 和 app 仓库
 
 检查项：
 
-- package 属于 `taffish` 组织。
+- package 属于预期的账号或组织（官方示例为 `taffish`）。
 - package visibility 是 public。
 - image tag 存在。
 - image tag 与 `taffish.toml` 一致。
 
 ## 本地测试
 
-`taf build` 默认只构建 command wrapper，不会构建镜像。容器化 app 本地试运行前，通常需要先构建镜像。
+示例使用上面的 `my-tool ::*ARGV*::` 入口和支持 `--help` 的工具。先将示意地址换为可用镜像，核对镜像标签与项目完整版本，替换 `[smoke]` 的 `TODO`。再选以下一种方式，在项目根目录运行。
 
-构建镜像，并明确使用 Docker：
-
-```sh
-taf build --image --backend docker
-```
-
-构建命令和镜像：
+**复用已有镜像。** `taf new ... --image` 不加 `--docker` 时不会声明 Dockerfile。普通 `taf build` 只生成启动器和快照。请确认 Docker 可以使用指定镜像：
 
 ```sh
-taf build --all --backend docker
-```
-
-运行时使用相同 backend：
-
-```sh
+taf check
+taf build
 taf run --backend docker -- --help
 ```
 
-如果使用 Podman，本地构建和运行也要保持一致：
+**自行构建镜像和启动器。** `taf build --all` 和 `taf build --image` 都要求 `[container]` 声明 `image` 和 `dockerfile`，且文件存在。只声明 `image` 时两种命令都会报错。使用 Docker 构建两者：
 
 ```sh
+taf check
+taf build --all --backend docker
+taf run --backend docker -- --help
+```
+
+**只构建镜像。** 例如使用 Podman，不更新启动器。始终用同一后端构建并试运行本地镜像：
+
+```sh
+taf check
 taf build --image --backend podman
 taf run --backend podman -- --help
 ```
+
+以上 `taf run` 运行当前项目，将 `--help` 交给上游工具。若要查看包装帮助，请执行 `target/taf-my-tool-v0.1.0-r1 --help`。如果刚才只构建了镜像，请先运行 `taf build` 生成或更新启动器。
 
 如果频繁运行 Podman 时出现 `crun: create keyring ... Disk quota exceeded`，见
 [Podman machine 或 crun 报错](troubleshooting.cn.md#podman-machine-或-crun-报错)。
@@ -448,11 +443,11 @@ docker run --rm ghcr.io/taffish/my-tool:0.1.0-r1 my-tool --help
 
 - 确认 `taf build --image --backend ...` 和 `taf run --backend ...` 使用同一个后端。
 - 如果 `src/main.taf` 写的是 `<taf-app:container:...>`，运行时可能自动选择了别的可用后端。
-- 开发期可以显式写 `<taf-app:docker:...>` 或 `<taf-app:podman:...>`。
+- 优先用 `taf run --backend ...` 临时指定后端。只在 app 确实依赖特定后端时才改用显式标签。
 - 对于已经安装好的命令，如果需要在 `taf run` 之外固定同一后端，可以设置 `TAFFISH_CONTAINER_BACKEND=...`。
 
 多平台构建失败：
 
 - 先确认 amd64 单平台能通过。
 - 检查上游工具是否支持 arm64。
-- 必要时暂时只发布 `linux/amd64`。
+- 如只支持 `linux/amd64`，发布前相应调整 `build_platforms`，并注明支持的平台。

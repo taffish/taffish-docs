@@ -1,8 +1,8 @@
 # TAFFISH Flow 精修 Checklist
 
-本文用于 taf-flow app 的设计、实现、发布前检查。
+[English](../en/taf-flow-curation-checklist.en.md) | [中文](taf-flow-curation-checklist.cn.md)
 
-它和《TAFFISH Flow 开发者指南》配套使用。开发者指南解释怎么做；本 checklist 用来判断一个 flow 是否已经足够清楚、可靠、可发布。
+配合 [Flow 开发者指南](taf-flow-developer-guide.cn.md)和[依赖指南](flow-dependencies.cn.md)使用。先确认本版主文件、输入输出和真实调用，再记录技术验证与发布结论。以下是官方 Flow 的审查约定，不能仅凭 `taf check` 通过就全部勾选。
 
 ## 0. 基本结论
 
@@ -20,8 +20,7 @@ Blocker：
 
 ## 1. 身份与边界
 
-- [ ] 新 Flow 先由 `taf new <name> --flow` 生成；没有复制 scientific 工作树、手写
-      canonical workflow 或把其他项目的阈值/路径/状态当成模板。
+- [ ] 新项目由 `taf new <name> --flow` 创建。保留适用的生成工作流，不把其他项目的路径、阈值或状态作为默认值。
 - [ ] flow 名称清楚，能表达任务，而不是只表达某个工具名。
 - [ ] `taffish.toml` 中 app 类型、版本、描述和关键词准确。
 - [ ] README 说明了这个 flow 解决什么问题。
@@ -37,8 +36,10 @@ Blocker：
 ## 2. 依赖与可复现性
 
 - [ ] 所有核心生信命令都来自显式 taf 依赖。
-- [ ] `taffish.toml` 中依赖版本是精确版本。
-- [ ] `src/main.taf` 中 `[[taf: ...]]` 调用和 `taffish.toml` 依赖一致。
+- [ ] `[dependencies]` 使用不带引号的命令基础名和带双引号的完整版本；数组列出的每个版本都需要，含 `-v` 的版本只有一个匹配声明。
+- [ ] 已核对 `[package].main` 的实际调用。`taf build` 后复查 `taffish.toml` 差异和删除项，再运行 `taf check`；没有把缓存命中视为清单未变。
+- [ ] 主文件（默认 `src/main.taf`）中的 `[[taf: ...]]` 调用和 `taffish.toml` 依赖一致。
+- [ ] 逐步核对管道和重定向的顺序，确认输入来源、可能截断的文件和日志去向。遇到 [MCP 步骤摘要](flow-dependencies.cn.md#通过-mcp-查看步骤) 中的 `shell=partial` 或 `streams=null` 时，已回查编译生成的 shell 和实际结果。
 - [ ] `[[taf: ...]]` 写在真实执行该工具的 call site，而不是集中放在开头的
       `if false` / dummy block 中，再通过 `taffish_step_*`、`*_STEP`、
       `TAF_CMD` 或裸 `taf-xxx-v...` wrapper 间接运行。
@@ -156,10 +157,7 @@ Blocker：
 - [ ] 左侧目录顺序与正文顺序一致，长报告子目录只在当前大章节下展开，目录高亮不
       反向跳回旧父章节；子报告按钮按内容宽度显示，长路径/表格名在卡片内换行，
       `WARN`/`FAIL` 等状态词不被拆行。
-- [ ] 若维护者在 Hub 源码树中选择运行
-      `repos/apps/templates/flow-report/scripts/check-rendered-report.py`，其结果只作为额外的
-      模板外壳 QA；该脚本不是已安装 Flow 的依赖或必需运行时检查，也未替代 renderer-native
-      验证链、独立 report receipt 或浏览器视觉/交互检查。
+- [ ] 额外的模板检查不属于已安装 Flow 的运行依赖，也未替代渲染器验证、独立回执和浏览器检查。
 - [ ] HTML 报告中的外部文件链接只是增强入口；完整矩阵、PDF、日志、MultiQC、
       commands、manifest 等仍保留在结果目录用于审计和二次分析，但不应成为阅读
       主要报告内容的必需依赖。
@@ -229,10 +227,12 @@ Blocker：
 
 ## 10. 文档
 
-- [ ] 新建 flow 文档或大幅重写 README/help 时，已从
-      `repos/apps/templates/app-docs/flow/` 起步；如未使用，README 中说明了原因。
+- [ ] `docs/interface.cwl` 为英文 `help-v1`，描述父 Flow 的真实入口、输入、基础用法与完整示例、结果、写入及覆盖缺口。已按实际行为核对，未只修改模板状态。
+- [ ] 编排入口标为 `dispatch=flow`；无用户参数块的固定调用不造槽位。公开槽位与源码、帮助和 README 一致，已核对目标版本、子入口、父流程提供的参数及待核实项。
+- [ ] 分别测试省略和传入步骤参数的真实路径；未把 MCP 匹配子帮助或生成父流程预览当作已验证转交。
 - [ ] README 面向用户，解释任务、输入、输出、示例和限制。
 - [ ] `docs/help.md` 是纯文本命令手册风格。
+- [ ] 使用 TAFFISH 0.13.0 及以上版本时，待发布提交已包含有效、状态为 `ready` 的 `docs/interface.cwl`，其身份和完整包装版本与本 Flow 相符。[App 发布指南](app-developer-guide.cn.md#发布)
 - [ ] `docs/help.md` 没有 Markdown 标题、三反引号代码围栏、Markdown 链接或表格。
 - [ ] README 中有最小运行示例。
 - [ ] README 中有输出目录示例。
@@ -253,8 +253,9 @@ Blocker：
 - [ ] `taffish.toml` 名称、版本、release、描述、license、homepage/source 字段准确。
 - [ ] app keywords 覆盖领域、数据类型和主要任务。
 - [ ] 依赖声明和 README 中描述一致。
-- [ ] Dockerfile 没有无关的大型构建残留。
-- [ ] image 平台声明准确。
+- [ ] 若父 Flow 声明 `[container].image`，主文件中使用它的步骤含匹配的静态容器标签。已替换 smoke 占位符，核实镜像平台，检查自建镜像无多余构建残留。
+- [ ] 嵌套在其他仓库内的项目有独立 Git 工作树，根目录与 `taffish.toml` 所在目录一致。已核对跟踪、未跟踪和忽略状态，防止 `git add -A` 误收文件或漏掉本版描述。
+- [ ] `LICENSE` 有效。仅发标签或创建 Release 都已按所选参数预览 `taf publish`；使用 `--release` 时另有有效 `release.md`。分别记录预览、实际发布和索引收录的结果。
 - [ ] 发布前确认 Git tag、Release、image tag 和 Hub index record 不会覆盖历史。
 - [ ] 如果中间执行过 `taf build`、本地 wrapper 测试或会生成 target artifact 的验证，发布或交还维护者前已经清理 `target/` 下生成的 wrapper 文件和 `.taf-*` 冻结目录，只保留 `target/.gitkeep` 等应有占位文件。
 
@@ -269,6 +270,7 @@ Blocker：
 - [ ] 主要分析型 `[[taf: ...]]` 调用没有按 call site 暴露 `@:` step 参数块，也没有说明
       这是版本探针、dependency anchor 或轻量检查等合理例外。
 - [ ] 依赖版本没有固定。
+- [ ] 用 0.13.0 发布时，所选提交缺少本版有效的 `ready` 描述，或仍为 `template`。即使本地 `taf check` 通过也应阻止发布。
 - [ ] 正常运行必须联网下载数据库、模型或参考文件。
 - [ ] 大型数据库或参考基因组被塞进 flow 镜像。
 - [ ] 没有 `<report-dir>/commands.sh`、`<report-dir>/versions.tsv` 或

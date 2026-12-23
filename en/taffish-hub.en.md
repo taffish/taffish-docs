@@ -1,795 +1,154 @@
 # What Is TAFFISH Hub
 
-TAFFISH Hub is the official index of TAFFISH apps. Browse accepted versions on
-the [Hub website](https://taffish.github.io), or use `taf` to find and install
-them locally. For example, to install Augustus:
+[English](taffish-hub.en.md) | [中文](../zh/taffish-hub.cn.md)
 
-```sh
-taf update
-taf search augustus
-taf install augustus
-```
+[TAFFISH Hub](https://taffish.github.io/en/) helps you decide which tool or workflow fits a task, which release to install and what you need before running it. Look up a use, try inputs and take a draft command back to your terminal. **The site does not read your local data files, install Apps or run commands.**
 
-`taf update` refreshes your local index; it does not upgrade installed apps.
-`taf install augustus` installs the version recommended by that index. You then
-run `taf-augustus` in your own shell, not on the Hub website. See the
-[Quick Start](quick-start.en.md#run-augustus-for-the-first-time) for the full example.
+## Table of contents
 
-The Hub uses GitHub automation rather than a separate backend server. It has three parts:
+- [Search and choose a release](#choose) · [Find a use, option or original help](#guide) · [Draft and copy a command](#draft)
+- [Keep a reproduction record](#record) · [Flow portals and example reports](#flow-portals) · [Find and install an App](#find-and-install-an-app)
+- [Public resources for AI](#ai) · [From publication to inclusion](#publication) · [Mirrors and internal sources](#mirror-and-internal-source-support)
 
-- `taffish-index`: a static index repository that generates machine-readable index JSON.
-- `taffish.github.io`: a static website that displays apps from the index.
-- `.github`: the organization profile repository that controls the `github.com/taffish` overview page.
+<a id="why-hub-exists"></a>
+<a id="discovery-metadata"></a>
+<a id="choose"></a>
 
-For human-facing maps of official flow families, see the
-[TAFFISH Flow Portal](https://taffish.github.io/flows/). For the most complete
-public flow-family case study, see the
-[RNA-seq Flow Family](https://taffish.github.io/rnaseq-flows/) portal.
+## Search and choose a release
 
-Each real app repository can also have its own GitHub Actions workflow, for
-example to build GHCR images from a Dockerfile. That responsibility belongs to
-the app repository itself and is not centrally handled by `taffish-hub`.
+If you know the name, search for `scanpy` or `taf-scanpy` on the home page. Otherwise, [browse by task](https://taffish.github.io/en/tasks/) or search for a command or option. Check whether the match is a specific use or just a description or tag. For example, a matching file format might be an output, not an input.
 
-## Table Of Contents
+Open [Scanpy 1.13.1-r1](https://taffish.github.io/en/apps/scanpy/1.13.1-r1/) and choose **Open App details**. Share the version-specific link. When switching releases, check these details again:
 
-- [Why Hub Exists](#why-hub-exists)
-- [Access And Publishing Policy](#access-and-publishing-policy)
-- [Current Repository Layout](#current-repository-layout)
-- [Flow Portals](#flow-portals)
-- [Data Flow](#data-flow)
-- [`taffish-index`](#taffish-index)
-- [App Discovery Rules](#app-discovery-rules)
-- [Index Data Model](#index-data-model)
-- [Dependencies](#dependencies)
-- [Platform Constraints](#platform-constraints)
-- [Smoke And Trust Metadata](#smoke-and-trust-metadata)
-- [Discovery Metadata](#discovery-metadata)
-- [Upstream Source Metadata](#upstream-source-metadata)
-- [Index Metadata Overrides](#index-metadata-overrides)
-- [`taffish.github.io`](#taffishgithubio)
-- [`.github`](#github)
-- [App Image Builds](#app-image-builds)
-- [Find and install an app](#find-and-install-an-app)
-- [How Developers Publish Apps](#how-developers-publish-apps)
-- [Mirror And Internal Source Support](#mirror-and-internal-source-support)
-- [Current Boundaries](#current-boundaries)
+- **Full package version:** `1.13.1` is the software version and `-r1` is the packaging revision. The same software version can have different launchers and instructions. For a rerun, use the recorded revision, not the first item in a list.
+- **Default version:** `taf install scanpy` uses the recommendation in your local index, `latest`. It can be empty and need not match the most recent release, highest version number or local alias. If there is no default, explicitly select an indexed release.
+- **Source and environment:** Under **Overview**, check the package repository, pinned commit, upstream project, licenses, platform requirements and dependencies. Follow the upstream links to confirm the original software version and citation. The package license does not replace the upstream license.
 
-## Why Hub Exists
+<a id="upstream-source-metadata"></a>
+<a id="platform-constraints"></a>
+<a id="smoke-and-trust-metadata"></a>
 
-TAFFISH apps are distributed across many GitHub repositories. Users should not
-need to manually know every repository, tag, Docker image, or command name.
+**Checks for this version** distinguishes declared test commands from actual observations. Expand the details for the backend, required or advisory policy, platform tested and check time. A listed image architecture does not mean tests ran there. Passing a smoke check does not validate an analysis or its scientific conclusions.
 
-Hub provides a central index that organizes distributed information into:
+<a id="guide"></a>
 
-- which apps are available
-- which versions each app has
-- which accepted version is recommended for an unversioned install
-- whether an app is a tool or a flow
-- install command
-- app GitHub repository
-- app release tag and commit
-- whether a container image exists
-- whether a containerized version has passed smoke/trust metadata checks
-- whether dependencies exist
-- platform constraints
-- discovery metadata for search and browsing
-- original upstream software source
+## Find a use, option or original help
 
-Users only need to update the local index, then install by name.
+Start with **Usage guide** to find examples, prerequisites, possible results and risks such as file writes. If you already know the command, open **Commands & parameters** and check option spelling, values, defaults and combination rules for that entry.
 
-## Access And Publishing Policy
+For example, `taf-scanpy scanpy settings` shows the current dataset directory without an analysis file. Running your own Python script uses a different entry, `taf-scanpy python`. What it reads and writes depends on the script.
 
-The TAFFISH Hub website and static index are public for users. Any user can open
-[taffish.github.io](https://taffish.github.io), and any user can download the
-public index through `taf update`.
+The structured guide uses a verified `help-v1` description for this release, bundled with the App or supplied by the catalog. **Original help is still useful without a structured guide.** For example, [FastQC 0.12.1-r1](https://taffish.github.io/en/apps/fastqc/0.12.1-r1/) has no description in [this index snapshot](https://github.com/taffish/taffish-index/blob/c64f2014d256c5b85c9ad464350657b462a2d65d/index/packages/fastqc.json). Choose **Original help** for the [English instructions at the package commit](https://github.com/taffish/fastqc/blob/b2d0f73557f33386000c2d80428a20054192102e/docs/help.md). You can still install this version. A different release’s guide applies only to that release. A loading failure does not establish that a description is missing, and a description can be added without changing the software.
 
-Official TAFFISH Hub app publishing and maintenance are curated rather than
-open self-service. Only authorized members of the `taffish` GitHub organization
-can create or publish official app repositories. Developers who want an app
-included should contact the maintainers for review, ownership assignment, and
-either organization membership or maintainer-assisted publication.
+<a id="draft"></a>
 
-This design keeps app metadata, version tags, container images, licenses,
-upstream sources, and dependency relationships consistent. Review, ownership,
-and contribution policy should become more explicit as the maintainer group
-and external contribution volume grow.
+## Draft and copy a command
 
-## Current Repository Layout
+1. In Scanpy’s **Usage guide**, find the task for running a script and choose **Build command**. In **Command builder**, start from an example or fill in your own values. Gray placeholders are not values.
+2. Try `analysis.py` for the script, then add `input.h5ad` and `normalized.h5ad` as two separate script arguments, in that order. These are example names. Before running, review the script, argument order, paths visible inside the container and any risk of overwriting files.
+3. **Standard** lists only the inputs for this task. **Expert** lets you add other inputs for the same command. Outside the verified scope, treat the result as a **Custom draft** or **Unconfirmed draft**. Predictions for the original task no longer apply; hard checks still do. Switching back may ask you to remove extra inputs and their quote settings.
+4. Check the versioned launcher, arguments and quoting under **Terminal command**. If **Copy command** is disabled, review prompts about missing values, overlapping paths, stdin or argument binding. The result is an editable POSIX shell draft. Check any pipes, redirection and output capture separately.
 
-In the local `taffish-hub` workspace, repositories that will be published to
-GitHub are staged under `repos/`:
+**Which shell sees the quotes?** Raw text containing spaces may split into several words. Outer single or double quotes group a value in your local shell, which normally strips those quotes. If the wrapper calls another shell, use inner quotes where the release instructions require them. At the relevant layer, single quotes preserve literal text while double quotes still allow variable expansion. Hub does not expand variables or verify the arguments ultimately received.
 
-```text
-taffish-hub/
-  README.md
-  taffish-hub.toml
-  hubctl/
-  update/
-  apps-archive/
-  taffish.com/
-  repos/
-    apps/
-    taffish-docs/
-    taffish-index/
-    taffish.github.io/
-    .github/
-```
+Editing the terminal text creates an unchecked manual draft. The assessment below still describes the form, and further form changes will not overwrite the edit. Save any changes you need before choosing **Restore from form**.
 
-This means `taffish-hub` is a local factory, while `repos/<name>` is the root of
-a real repository that will be or has already been published to GitHub.
+<a id="record"></a>
 
-Current main repositories:
+## Keep a reproduction record
 
-```text
-repos/taffish-index       -> github.com/taffish/taffish-index
-repos/taffish.github.io   -> github.com/taffish/taffish.github.io
-repos/taffish-docs        -> github.com/taffish/taffish-docs
-repos/.github             -> github.com/taffish/.github
-```
+Under **Overview → Reproduction & sources**, download the blank JSON worksheet for this release. Keep the public evidence in `build` and `reference`. Fill in `local_only` in a copy in your project. Do not upload private paths, data or logs.
 
-`repos/apps/` contains the local working trees for independently published
-taf-app repositories. `hubctl/`, `update/`, and `apps-archive/` are maintainer
-operations and records, not repositories consumed directly by users.
+- Before running, define the comparison target, units, rules and tolerances. Record versions and digests for inputs and reference data.
+- After running, add the actual software, image digest, platform, backend, arguments and defaults, random seed, threads, run log, output digests and observed differences.
 
-Some public documentation and case-study repositories can be staged under the
-domain area they describe. For example:
+A worksheet can exist without a structured guide. `state: blank` marks a template, not an installation receipt or run log. See [how to compare results](https://taffish.github.io/en/knowledge/).
 
-```text
-repos/apps/bio/flows/rna-seq/rnaseq-flows -> github.com/taffish/rnaseq-flows
-```
+<a id="dependencies"></a>
 
-## Flow Portals
+## Flow portals
 
-The [TAFFISH Flow Portal](https://taffish.github.io/flows/) is part of
-`taffish.github.io`. It is a human-facing map for official flow families, route
-pages, example reports, and Hub links. It does not replace the machine-readable
-index; it explains curated routes built from indexed `taf-*` commands.
+Use the [Flow portal](https://taffish.github.io/en/flows/) to compare routes by research area, representative inputs and products. Open the exact Flow release to check direct dependencies and installation order. Several versions of one dependency may all be needed; they are not necessarily alternatives. Resolve uncertain dependency versions before installing.
 
-`taffish/rnaseq-flows` is a deeper static documentation and example-report
-portal for the TAFFISH RNA-seq flow family. It is not itself a taf-flow package.
-Instead, it explains how independently published flow apps connect, links their
-manuals, and hosts public yeast reports:
-
-- [TAFFISH Flow Portal](https://taffish.github.io/flows/)
-- [RNA-seq Flow Family portal](https://taffish.github.io/rnaseq-flows/)
-- [Yeast standard report](https://taffish.github.io/rnaseq-flows/examples/yeast-standard-report/04_reports/rnaseq_report.html)
-- [Report interpretation guide](https://taffish.github.io/rnaseq-flows/examples/yeast-standard-report/04_reports/report_interpretation.html)
-
-This kind of portal is useful when a group of `taf-*` commands forms a coherent
-analysis route and needs human-facing manuals, figures, and example outputs
-beside the machine-readable Hub index.
-
-## Data Flow
-
-From app developer to user installation, the approximate flow is:
-
-```text
-developer creates a TAFFISH app
-        |
-        v
-app repository publishes release tag: v<version>-r<release>
-        |
-        v
-taffish-index GitHub Actions scans the taffish organization
-        |
-        v
-generate index/index.json
-        |
-        +----> taffish.github.io reads and displays it
-        |
-        +----> user downloads it locally with taf update
-                         |
-                         v
-                  taf install resolves and installs the app
-```
-
-There is no central database and no long-running backend service in this path.
-GitHub repositories are the data source, GitHub Actions periodically generates
-the static index, and GitHub Pages displays the web interface.
-
-## `taffish-index`
-
-`taffish-index` is a static index repository. Its core files are:
-
-```text
-index/index.json
-index/packages/<package>.json
-index/commands/<command>.json
-```
-
-`index/index.json` is the complete index. `packages/` and `commands/` are split
-helper indexes.
-
-The index builder is written in Common Lisp. Its entry point is:
-
-```sh
-sbcl --script scripts/build-index.lisp -- --org "taffish" --output index
-```
-
-For local testing, you can disable GitHub scanning and scan a local project:
-
-```sh
-sbcl --script scripts/build-index.lisp -- --no-org --local-repo ../../../taffish/test/my-test-tool --output index
-```
-
-### Automation
-
-The GitHub Actions workflow in `taffish-index` is located at:
-
-```text
-.github/workflows/build-index.yml
-```
-
-Triggers:
-
-- Manual dispatch: `workflow_dispatch`
-- Scheduled run: once per day
-
-Current schedule:
-
-```yaml
-schedule:
-  - cron: "17 1 * * *"
-```
-
-This is UTC time. The workflow:
-
-1. checks out the `taffish-index` repository
-2. installs SBCL
-3. runs `scripts/build-index.lisp`
-4. scans repositories in the `taffish` organization
-5. generates `index/`
-6. commits and pushes automatically if the index changed
-
-By default, the workflow uses `GITHUB_TOKEN` for public repositories. If private
-repositories need to be scanned, configure:
-
-```text
-TAFFISH_BOT_TOKEN
-```
-
-## App Discovery Rules
-
-A GitHub repository is considered a TAFFISH app when it satisfies:
-
-- root-level `taffish.toml` exists
-- required `taffish.toml` sections and fields are valid
-- `[package].main` points to an existing `.taf` file
-- `docs/help.md` exists
-- `[repository].url` points to the scanned GitHub repository
-- release tags use `v<version>-r<release>`
-
-Examples:
-
-```text
-v0.1.0-r1
-v0.1.0-r2
-v1.0.0-r1
-```
-
-The index builder prefers release tags. The default branch can be indexed as a
-development snapshot, but this requires enabling `include_default_branch` during
-manual use.
-
-## Index Data Model
-
-The top-level structure of the full index is approximately:
-
-```json
-{
-  "schema_version": "taffish.index/v1",
-  "generated_at": "2026-05-08T00:00:00Z",
-  "organization": "taffish",
-  "counts": {},
-  "packages": {},
-  "commands": {},
-  "repositories": {},
-  "warnings": []
-}
-```
-
-Each package contains:
-
-```json
-{
-  "name": "my-tool",
-  "latest": "0.1.0-r1",
-  "repository_url": "https://github.com/taffish/my-tool",
-  "command": {
-    "name": "taf-my-tool"
-  },
-  "versions": {}
-}
-```
-
-Each version record contains:
-
-```json
-{
-  "name": "my-tool",
-  "kind": "tool",
-  "version": "0.1.0",
-  "release": 1,
-  "version_id": "0.1.0-r1",
-  "tag": "v0.1.0-r1",
-  "license": "Apache-2.0",
-  "repository_url": "https://github.com/taffish/my-tool",
-  "repository_slug": "taffish/my-tool",
-  "command": {
-    "name": "taf-my-tool"
-  },
-  "runtime": {
-    "pipe": true,
-    "command_mode": true
-  },
-  "dependencies": {},
-  "platform": {
-    "os": [],
-    "arch": [],
-    "container": "optional",
-    "min_cpus": null,
-    "min_memory_mb": null
-  },
-  "meta": {
-    "domain": "bioinformatics",
-    "category": "sequence-alignment",
-    "categories": ["sequence-alignment"],
-    "keywords": ["blast", "alignment", "sequence-search"],
-    "summary": "BLAST+ wrapper for sequence similarity search.",
-    "description": "BLAST+ wrapper for sequence similarity search."
-  },
-  "paths": {
-    "main": "src/main.taf",
-    "help": "docs/help.md",
-    "dockerfile": "docker/Dockerfile"
-  },
-  "container": {
-    "image": "ghcr.io/taffish/my-tool:0.1.0-r1",
-    "dockerfile": "docker/Dockerfile",
-    "image_tag": "0.1.0-r1",
-    "image_tag_matches_version": true,
-    "digest": "sha256:manifest-list-digest",
-    "platforms": ["linux/amd64", "linux/arm64"],
-    "platform_digests": {
-      "linux/amd64": "sha256:...",
-      "linux/arm64": "sha256:..."
-    }
-  },
-  "smoke": {
-    "backend": "docker",
-    "timeout": 60,
-    "exist": ["my-tool"],
-    "test": ["my-tool --help"],
-    "status": "passed",
-    "checked_at": "2026-05-12T08:00:00Z",
-    "backend_used": "docker"
-  },
-  "trust": {
-    "status": "passed",
-    "checked_at": "2026-05-12T08:00:00Z",
-    "policy": "taffish.index/trust-v1",
-    "source": "taffish-index"
-  },
-  "source": {
-    "repository": "taffish/my-tool",
-    "ref": "v0.1.0-r1",
-    "commit": "...",
-    "html_url": "https://github.com/taffish/my-tool/tree/v0.1.0-r1"
-  }
-}
-```
-
-If the app provides `[upstream]`, the version record may also include:
-
-```json
-{
-  "upstream": {
-    "name": "CD-HIT",
-    "type": "github",
-    "url": "https://github.com/weizhongli/cdhit",
-    "homepage": "https://github.com/weizhongli/cdhit",
-    "repository": "weizhongli/cdhit",
-    "version": "4.8.1",
-    "license": "GPL-2.0",
-    "doi": "10.1093/bioinformatics/bts565",
-    "pmid": "23060610"
-  }
-}
-```
-
-If no valid upstream information is provided, the `upstream` field is omitted
-instead of being written as `null` or `none`.
-
-## Dependencies
-
-Flow apps can declare dependencies in `taffish.toml`:
-
-```toml
-[dependencies]
-taf-dep-tool = "0.1.0-r1"
-taf-x = ["0.1.0-r1", "0.1.0-r2"]
-```
-
-The index exports them as:
-
-```json
-{
-  "dependencies": {
-    "taf-dep-tool": "0.1.0-r1",
-    "taf-x": ["0.1.0-r1", "0.1.0-r2"]
-  }
-}
-```
-
-This does not mean "alternative versions". It means the flow may need multiple
-different versions. `taf install` installs dependencies according to the index.
-
-## Platform Constraints
-
-Apps can declare platform constraints:
-
-```toml
-[platform]
-os = "linux,darwin"
-arch = "amd64,arm64"
-container = "required"
-min_cpus = 2
-min_memory_mb = 4096
-```
-
-This information enters the index and can be used by the installer, web UI, and
-users when deciding whether an app fits an environment.
-
-Current `container` values:
-
-```text
-optional
-required
-forbidden
-```
-
-## Smoke And Trust Metadata
-
-Containerized apps should declare `[smoke]` in `taffish.toml`:
-
-```toml
-[smoke]
-backend = "docker"
-timeout = 60
-exist = ["my-tool"]
-test = ["my-tool --help"]
-```
-
-Local `taf check` validates this metadata and rejects default `TODO`
-placeholders, but it does not run smoke tests. TAFFISH Hub/index automation runs
-smoke checks for new containerized versions after the final image has been
-pushed. It also records the image digest and platform list.
-
-Main-index policy:
-
-- evidence for unchanged accepted releases can be reused when its identity and policy still match; a new index build does not mean every backend was just retested;
-- new non-container versions can enter the index with `trust.status = "not_applicable"`;
-- new containerized versions require successful digest/platform inspection and required smoke checks;
-- advisory backend failures are reported separately and do not by themselves block acceptance. Check `index/reports/latest.json` and timestamped reports for details.
-
-## Discovery Metadata
-
-`[meta]` describes public discovery information for a TAFFISH app. It is
-optional for local development, but useful for official Hub packages.
-
-Recommended app-side form:
-
-```toml
-[meta]
-domain = "bioinformatics"
-category = "sequence-alignment"
-summary = "BLAST+ wrapper for sequence similarity search."
-keywords = ["blast", "alignment", "sequence-search"]
-```
-
-Since TAFFISH `0.8.1`, `category` and `summary` are documented as compact
-app-side fields. The index also accepts `categories` and `description`, then
-emits both forms in JSON for Hub compatibility.
-
-## Upstream Source Metadata
-
-`[upstream]` describes the original software source wrapped by an app, such as
-BLAST, CD-HIT, BWA, and other tools.
-
-Example:
-
-```toml
-[upstream]
-name = "BLAST+"
-type = "official"
-url = "https://blast.ncbi.nlm.nih.gov/"
-homepage = "https://blast.ncbi.nlm.nih.gov/"
-version = "2.16.0"
-```
-
-Or:
-
-```toml
-[upstream]
-name = "CD-HIT"
-type = "github"
-url = "https://github.com/weizhongli/cdhit"
-repository = "weizhongli/cdhit"
-version = "4.8.1"
-```
-
-Supported fields:
-
-```text
-name
-type
-url
-homepage
-repository
-release_url
-docker_image
-version
-license
-citation
-doi
-pmid
-```
-
-This information matters because:
-
-- users can see which original tool the taf app wraps
-- maintainers can check new upstream versions
-- bioinformatics tools can preserve citation, license, and paper information
-
-## Index Metadata Overrides
-
-Published app releases are treated as immutable. When an old accepted version is
-missing discovery metadata or attribution metadata for an already declared
-upstream repository, maintainers should not rewrite the published tag or bump
-the app release only for that metadata. Instead, the official index can
-supplement it through `metadata-overrides.toml`.
-
-This mechanism is limited to index-side metadata such as `meta` and
-upstream attribution fields (`license`, `citation`, `doi`, and `pmid`). It does
-not create upstream objects and does not change install commands, source
-commits, container images, image digests, smoke results, or trust status. New
-app releases should still include complete `[meta]` and `[upstream]`
-information in their own `taffish.toml`.
-
-## `taffish.github.io`
-
-`taffish.github.io` is a static website repository. It reads the index from:
-
-```text
-https://raw.githubusercontent.com/taffish/taffish-index/main/index/index.json
-```
-
-It provides:
-
-- English and Chinese interface
-- app search
-- tool / flow filters
-- dependency filters
-- container image filters
-- sorting by name or by the publication time of the most recent accepted release
-- package detail view
-- version list
-- dependency list
-- platform constraints
-- discovery metadata
-- upstream source display
-- install command copy
-- dependency-aware install chain
-- index sync failure notice
-
-It does not need a backend server. GitHub Pages directly hosts static files:
-
-```text
-index.html
-styles.css
-app.js
-```
-
-## `.github`
-
-`.github` is the GitHub organization profile repository. GitHub displays:
-
-```text
-profile/README.md
-```
-
-at:
-
-```text
-https://github.com/taffish
-```
-
-It is a good place for organization entry points, Hub links, index repository
-links, and current project status.
-
-## App Image Builds
-
-Image building is not the responsibility of `taffish-index` or
-`taffish.github.io`.
-
-Each app with a Dockerfile should have its own GitHub Actions workflow, for
-example:
-
-```text
-app-repo/
-  Dockerfile or docker/Dockerfile
-  .github/workflows/build-image.yml
-```
-
-`taf new --tool --docker` can generate a project skeleton with a Dockerfile and
-GitHub Actions workflow.
-
-Reasons for this design:
-
-- each app has a different build environment
-- each app Dockerfile should be versioned with the app source
-- each app release tag should correspond to its image tag
-- Hub discovers and indexes apps; it does not build images for them
+The [RNA-seq Flow Family](https://taffish.github.io/rnaseq-flows/) explains how commands fit together. The portal itself is not an installable Flow. Explore the [yeast reference report](https://taffish.github.io/rnaseq-flows/examples/yeast-standard-report/04_reports/rnaseq_report.html) alongside its [interpretation guide](https://taffish.github.io/rnaseq-flows/examples/yeast-standard-report/04_reports/report_interpretation.html). A report may link to both the workflow that produced the results and the one that compiled the report. That does not constitute two independent checks or replace your own results.
 
 <a id="how-users-are-served"></a>
 
-## Find and install an app
+## Find and install an App
 
-After installing Augustus as shown above, use `taf list` to see the installed
-version and `taf which` to locate the command:
+Follow [Quick start](quick-start.en.md) to install TAFFISH, set up your command path and prepare a container backend. These examples use Core 0.13.0 with user scope. Check `taf --version` first. Refreshing the index and installing from public repositories require network access; installation also requires Git.
 
-```sh
-taf list
-taf which taf-augustus
-```
-
-`taf update` downloads the static index into the local cache:
-
-```text
-index/current.json
-index/snapshots/
-```
-
-`taf install`:
-
-1. reads local `index/current.json`
-2. resolves the target by package name, command name, or exact versioned command
-3. finds the corresponding version record
-4. installs dependencies
-5. clones the corresponding source tag
-6. builds the versioned command wrapper
-7. writes local app data and command paths
-
-Starting with TAFFISH `0.10.0`, local package-maintenance commands also consume
-the same local index and install metadata:
-
-- `taf install --all` previews or installs all indexed apps, optionally limited
-  to tools or flows.
-- `taf outdated` reports installed Hub apps with newer indexed versions.
-- `taf upgrade` previews or applies upgrades for installed Hub apps.
-- `taf prune` previews or removes older eligible local versions.
-
-With TAFFISH 0.11.0, bulk install and upgrade use the default recommendation
-in the cached index (`latest`); they do not choose a prerelease by its
-publication date or automatically downgrade. An accepted prerelease is still
-available by exact version. Prune requires the same-source index target to be
-installed and verified, and removes only reliably older same-source versions;
-newer, incomparable, private and unknown installs are protected. Use
-`taf doctor index` and `taf doctor hub` to distinguish index problems from
-local install problems before taking action.
-
-These commands are local operations. They do not change the public Hub index,
-and local/private apps installed with `taf install --from` are not silently
-replaced by public-index upgrades.
-
-Install commands can be:
+If FastQC `0.12.1-r1` is already installed in your user scope, skip the `taf install` lines in both examples and check the installed version.
 
 ```sh
-taf install my-tool
-taf install my-tool 0.1.0-r1
-taf install taf-my-tool
-taf install taf-my-tool v0.1.0-r1
-taf install taf-my-tool-v0.1.0-r1
+taf update --user
+taf search --user fastqc
+taf info --user fastqc 0.12.1-r1
+taf install --user --dry-run fastqc 0.12.1-r1
 ```
 
-For a private or local app project that has not been published to the public
-Hub, users can bypass the index and install directly from the project tree:
+`taf update` refreshes the selected index cache and tries to verify the catalog manifest, leaving installed Apps unchanged. `taf search` matches fields such as package names, commands and repositories in that cache. Use the website to search by use case, option or category. Even offline, `taf list --online --json` shows each cached package’s `versions` and recommended `latest_version_id`.
+
+`taf info` reads release records in the index. For this query and a regular indexed install, specifying just `0.12.1` selects the highest indexed packaging revision for that software version. To pin `-r1`, include it in both the preview and the installation. After reviewing the plan, you can install the release, check the local launcher and query the upstream version.
+
+If you use a system-wide Core installation with Apptainer, run `taf doctor --init --user` under your own account before first use to create the personal cache directory.
 
 ```sh
-taf install --from /path/to/my-private-tool
+taf install --user fastqc 0.12.1-r1
+taf which --user fastqc 0.12.1-r1
+command -v taf-fastqc-v0.12.1-r1
+taf-fastqc-v0.12.1-r1 -- --version
 ```
 
-This mode reads the local `taffish.toml`, checks the project, copies the working
-tree into TAFFISH home, and builds the versioned wrapper. It does not require
-`taf update` and does not auto-install dependencies.
+The installer handles dependencies for the selected release, retrieves the source and builds a versioned launcher. The unversioned `taf-fastqc` points to the highest installed version of that command in the same scope and command directory. That may differ from the version you just installed. Compare the installation path from `taf which` with the launcher found by `command -v`. If they differ, check your `PATH` and installation scope first.
 
-## How Developers Publish Apps
+Only the last line starts FastQC and may download an image on first use. The separator `--` forwards `--version` to FastQC, which should print `FastQC v0.12.1`. Omit the separator to query the TAFFISH package version instead.
 
-Check, build and test the version you intend to publish in the app repository.
-Then follow the [publishing steps in the App Developer Guide](app-developer-guide.en.md#publish)
-to choose a channel. If you are creating a GitHub Release, prepare `release.md`.
-Preview the plan with the same options before publishing. Publication on GitHub
-and acceptance into the Hub are separate steps.
+- If the site and local results differ, use `taf doctor index` for the index and `taf doctor hub` for installed Apps. Use `--system` to query shared Apps. An administrator manages the shared index and Apps. Keep `--user` when initializing your personal cache.
+- To update just the parameter help for an installed version, see [App interfaces](app-interfaces.en.md). Updating help, upgrading software and repairing launchers are distinct operations.
+- `taf list` shows installed versions and `taf outdated` checks for updates. `taf upgrade` and `taf prune` preview by default. Pruning considers only demonstrably older versions from the same source and requires a verified installation of the recommendation. For a private project, `taf install --from .` installs from the project directory without using the public index. Prepare its dependencies separately.
 
-After publication, the app repository should have:
+<a id="ai"></a>
 
-```text
-taffish.toml
-src/main.taf
-docs/help.md
-release tag: v<version>-r<release>
-```
+## Public resources for AI
 
-If it is containerized, it should also have:
+Start at [llms.txt](https://taffish.github.io/llms.txt) to find a task, option or entry. If the name is known, go straight to a public JSON directory such as [Scanpy releases](https://taffish.github.io/ai/scanpy/index.json). Select the full version, check the [site build receipt](https://taffish.github.io/build-receipt.json), source commit and description digest, and resolve relative links against the file declaring them. `guide` provides a script-free reading path, `lookup` locates entries and parameters, and `worksheet` points to a blank record. Only an explicit `status=missing` on that row establishes a missing description in this build.
 
-```text
-docker/Dockerfile
-GHCR image: ghcr.io/taffish/<app>:<version>-r<release>
-[smoke] in taffish.toml
-```
+Use only public terms in network queries. Back on the local machine, use the CLI or MCP to recheck scope, version, launcher and active parameter help. The site proves neither installation nor permission to execute. See the [public AI contract](https://github.com/taffish/taffish.github.io/blob/main/AI-CONTRACT.md) and [bundled Skill](agent-skill.en.md).
 
-On its next scan, the Index checks the release record. A containerized version
-must also pass the image and required smoke checks. If a version is missing,
-check the Index report. Once it is accepted, users can run `taf update` and
-install that exact version. Installing without a version uses the index
-recommendation, if there is one.
+<a id="current-repository-layout"></a>
+<a id="data-flow"></a>
+<a id="automation"></a>
+<a id="publication"></a>
 
-## Mirror And Internal Source Support
+## From publication to inclusion
 
-TAFFISH Hub remains a GitHub-first static index, while local `taf` runtime mirror
-configuration has been supported since TAFFISH `0.2.0`. This means users do not
-have to change the official index schema to use a mirror.
+<a id="app-image-builds"></a>
+<a id="app-discovery-rules"></a>
+<a id="taffish-index"></a>
+<a id="taffishgithubio"></a>
+<a id="github"></a>
 
-The default GitHub path is:
+1. **App repositories** publish `v<version>-r<release>` tags and build container images in their own workflows. Publication does not guarantee inclusion.
+2. **[TAFFISH Index](https://github.com/taffish/taffish-index)** checks tags, `taffish.toml`, scripts, help and repository identity on a schedule or by manual request. New container releases must also pass image digest, platform and required backend smoke checks. Advisory failures are reported separately. Matching evidence can be reused. If a release is absent, check the [index report](https://github.com/taffish/taffish-index/blob/main/index/reports/latest.json).
+3. **[The Hub website](https://github.com/taffish/taffish.github.io)** pins an index commit and its catalog snapshot, verifies the inputs, generates static pages and AI resources, then deploys through GitHub Pages. The site, public index and local cache may reflect different snapshots. `bindings_verified` confirms declared bindings, not guide coverage for every release.
+4. **[The GitHub organization page](https://github.com/taffish)** links to the projects. Locally, `taf update` reads the index and `taf install` uses the cache. Neither depends on parsing the website.
 
-```text
-taf update -> official index URL
-taf install -> canonical app repository URLs from the index
-```
+<a id="index-data-model"></a>
+<a id="index-metadata-overrides"></a>
 
-For users in China or in an internal network, `config.toml` can override those
-two access paths:
+The full index lives at `index/index.json` with additional `packages/` and `commands/` files. Maintainers can supplement discovery metadata and attribution or citations for existing upstream records without changing tags, source commits, images or test results. See the [Index JSON specification](index-json-spec.en.md#interface-source) for fields and description selection.
 
-```toml
-schema_version = "taffish.config/v1"
-profile = "china"
-language = "en"
+<a id="access-and-publishing-policy"></a>
 
-[index]
-url = "https://gitee.com/taffish-org/taffish-index/raw/main/index/index.json"
+## How developers publish Apps
 
-[[source.rewrite]]
-from = "https://github.com/taffish/"
-to = "https://gitee.com/taffish-org/"
-enabled = true
-```
+Public browsing requires no publishing privileges. Contact the maintainers for review and repository ownership. Only authorized organization members can publish official Apps. Follow the [App developer guide](app-developer-guide.en.md#publish) to check, build and test the package, then preview the chosen channels and options. Starting with 0.13.0, `taf publish` (including `--dry-run`) requires a valid English `help-v1` description at `docs/interface.cwl` in the release commit. It must be marked `ready` and match the full package version. Prepare `release.md` first when creating a GitHub Release.
 
-`[index].url` changes where `taf update` reads the static index from.
-`[[source.rewrite]]` keeps canonical GitHub URLs in the official index while
-allowing `taf install` to clone from a mirror or an internal Git service.
+<a id="current-boundaries"></a>
 
-This has two practical consequences:
+## Mirror and internal source support
 
-- The official Hub can keep GitHub as the canonical publishing source.
-- Mirror operators can sync the index and app repositories without changing app
-  metadata, as long as the mirror preserves compatible repositories, tags, and
-  the same TAFFISH index schema.
+In `config.toml`, `[index].url` selects the index download location and `[[source.rewrite]]` changes where installation retrieves Git sources. Mirrors should preserve repositories, tags and matching commits. Check access to GHCR or other container registries separately.
 
-Container images are separate. If an app version points to GHCR or another OCI
-registry, the machine running the app still needs access to that image location,
-or the app metadata needs to point to an image source that the user can access.
-
-## Current Boundaries
-
-Current TAFFISH Hub boundaries:
-
-- It is a static index and static website, not a traditional database backend.
-- It depends on GitHub repositories, release tags, GitHub Actions, and GitHub Pages.
-- It does not store long-term user-local state; user state is managed by local `taf`.
-- It does not build app images; image builds are managed by app repositories.
-- It supports mirror-friendly index and repository access through local `taf`
-  runtime config, but it does not automatically mirror container registries.
-
-If an independent server is needed later, the current static index model can be
-migrated to a database service. At the current stage, GitHub static deployment is
-enough to support TAFFISH app discovery, display, and installation.
+Catalog retrieval follows the actual index URL. The official GitHub and Gitee indexes each use their own site for catalog files. Custom HTTP(S) URLs can supply only the index. For a local path or `file://` URL, place the matching `interface-catalog/<commit>/` tree beside the index file. See [parameter help for one release](index-json-spec.en.md#interface-source) and [system administration](system-administration.en.md).

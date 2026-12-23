@@ -1,8 +1,10 @@
 # TAFFISH App Developer Guide
 
-This guide is for maintainers who want to develop TAFFISH apps. It covers the workflow from project creation to publishing into the official TAFFISH Hub.
+[English](app-developer-guide.en.md) | [中文](../zh/app-developer-guide.cn.md)
 
-The official TAFFISH Hub is not currently an open self-service publishing platform. Only members of the `taffish` GitHub organization can create, publish, and maintain official app repositories. At the moment, official maintenance is handled by a single maintainer. Developers who want an app included in the official Hub should contact the maintainer to request organization membership or request maintainer-assisted review and publishing.
+This guide follows TAFFISH 0.13.0 from scaffolding to post-release checks. Check your local version with `taf --version`.
+
+Local development does not require membership in the official organization. Replace the example `taffish` repository and image addresses with ones you control. Contact the maintainers for official Hub review; pushing a tag to your own repository does not list the app in the official Hub.
 
 This is the general app lifecycle guide. Exact field semantics live in the
 [`taffish.toml` Specification](taffish-toml-spec.en.md). Dockerfile, GHCR, and
@@ -21,6 +23,7 @@ fails, start with [Troubleshooting](troubleshooting.en.md).
 - [Writing `src/main.taf`](#writing-srcmaintaf)
 - [Parameter Design And `@:` Blocks](#parameter-design-and--blocks)
 - [Writing Help Documentation](#writing-help-documentation)
+- [From Interface Template To Ready](#help-v1)
 - [Containerized Tool Apps](#containerized-tool-apps)
 - [Flow Apps And Dependencies](#flow-apps-and-dependencies)
 - [Local Check And Run](#local-check-and-run)
@@ -37,14 +40,14 @@ A good TAFFISH app should have:
 - A clear package name and command name.
 - A stable version and release number.
 - A runnable `src/main.taf`.
-- A user-readable `docs/help.md`.
+- Human-readable `docs/help.md` and, for publication, a valid English `docs/interface.cwl`.
 - If it uses a container, an image tag aligned with the TAFFISH version id.
 - If it uses a container, real `[smoke]` checks instead of the default TODO placeholders.
 - Optional `[meta]` metadata when it is intended for public Hub discovery.
 - If it wraps third-party bioinformatics software, `[upstream]` metadata where possible.
 - If it is a flow, accurate `[dependencies]`.
-- A repository and release tag that can be indexed by TAFFISH Hub.
-- A command that can be built with `taf build`.
+- A versioned command checked with `taf check`, built with `taf build` and tested locally.
+- A verifiable release repository and tag when submitting to the Hub.
 
 ## Choosing An App Type
 
@@ -83,33 +86,39 @@ Basic rule:
 
 ## Creating A Project
 
-Create a default flow project:
+Choose one example and run it from the parent directory. `taf new` will not overwrite an existing directory.
+
+Flow (also the default without `--flow`):
 
 ```sh
-taf new my-flow
+taf new my-flow --flow
 ```
 
-Create a tool project:
+Tool without an image:
 
 ```sh
 taf new my-tool --tool
 ```
 
-Create a tool project with Dockerfile and image build workflow:
-
-```sh
-taf new my-tool --tool --docker
-```
-
-Create a project with explicit metadata:
+Tool with a Dockerfile and an image build workflow (add `--no-actions` to omit the workflow):
 
 ```sh
 taf new my-tool --tool --docker \
-  --version 1.0.0 \
+  --version 0.1.0 \
   --release 1 \
   --license Apache-2.0 \
   --repo https://github.com/taffish/my-tool
 ```
+
+`--repo` sets only the project repository. Changing the repository owner leaves the default image in this example at `ghcr.io/taffish/my-tool:0.1.0-r1`. Add `--image` alongside `--docker` to specify your own image address.
+
+Tool reusing an existing image (omit `--docker`):
+
+```sh
+taf new my-tool --tool --image ghcr.io/taffish/my-tool:0.1.0-r1
+```
+
+This generates an image reference and smoke metadata without a Dockerfile or image build workflow. For either container project, replace the sample `echo` in the main file with a real command, and match its static image reference to `[container].image`. Before `taf check` or `taf build`, make sure the image tag matches `<version>-r<release>` from `[package]` and replace the `[smoke]` `TODO` placeholders with real checks, even when reusing an image. If you build the image, adapt the sample Dockerfile too. The only supported `--license` template is Apache-2.0. Review upstream redistribution terms separately.
 
 ## Project Structure
 
@@ -117,15 +126,24 @@ Typical structure:
 
 ```text
 my-tool/
-  README.md
+  .gitignore
   release.md
   taffish.toml
   src/
     main.taf
   docs/
     help.md
+    interface.cwl          # TAFFISH 0.13.0+
   target/
     .gitkeep
+  README.md
+  LICENSE
+```
+
+Docker projects also include (workflow enabled by default):
+
+```text
+my-tool/
   docker/
     Dockerfile
   .github/
@@ -138,14 +156,13 @@ Important files:
 - `taffish.toml`: app metadata, runtime behavior, dependencies, container info, smoke checks, platform constraints, and upstream metadata.
 - `src/main.taf`: TAFFISH source code.
 - `docs/help.md`: help text shown by the built command.
+- `docs/interface.cwl`: starting with TAFFISH 0.13.0, `taf new` creates a CWL v1.2 template for the public wrapper of a tool or flow. Describe its inputs, outputs, basic usages and examples. Set `taffish:status` to `ready` when the description meets the profile. [App project specification](https://github.com/taffish/taffish/blob/main/docs/standards/en/taffish-project-spec.md)
 - `target/`: generated command wrappers and frozen snapshots.
-- `docker/Dockerfile`: container image definition for containerized tool apps.
-- `.github/workflows/build-image.yml`: image build automation for app repositories.
+- `docker/Dockerfile`: image definition for containerized tool apps.
+- `.github/workflows/build-image.yml`: image build workflow.
 - `release.md`: ignored local draft for publish message and GitHub Release notes.
 
-`taf new` creates `release.md` as a local draft and adds it to `.gitignore`.
-It is used by `taf publish --release`; it should not be committed as app
-source.
+The linked `main` branch may differ from your installed version. Consult `docs/standards/en/taffish-project-spec.md` in the matching Core source tree. Keep `release.md` out of Git. Only `taf publish --release` uses it.
 
 ## Writing `taffish.toml`
 
@@ -256,7 +273,7 @@ Containerized tool app:
 my-tool ::*ARGV*::
 ```
 
-This thin wrapper has two useful modes:
+These examples assume the `taf-my-tool` alias is installed and active. First, forward options through the thin wrapper:
 
 ```sh
 taf-my-tool -- --help
@@ -271,15 +288,13 @@ taf-my-tool my-tool --help
 taf-my-tool helper-command --help
 ```
 
-When the first runtime argument is not option-like, TAFFISH runs the
-user-provided command in the same app runtime/container. Use this for
-containerized tool apps that expose several upstream executables.
+For `<taf-app:...>`, after wrapper options are removed, a first argument that is nonempty after trimming spaces and tabs and does not start with `-` selects command mode. The arguments are joined with spaces and replace the default body. `--` only ends wrapper option parsing. For positional input use `taf-my-tool my-tool sample.fa`, not `taf-my-tool -- sample.fa`. The `[runtime]` fields `pipe` and `command_mode` are declarations, not switches for this behavior. `::*ARGV*::` expands to shell text and does not guarantee arbitrary argument boundaries.
 
 Flow apps usually use `<taffish>`:
 
 ```taf
 <taffish>
-[[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]]
+[[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]] || exit 1
 [[taf: taf-multiqc-v1.35-r2 multiqc .]]
 ```
 
@@ -287,7 +302,7 @@ Parameters use `::...::`:
 
 ```taf
 <taf-app:shell>
-my-tool --threads ::threads=4:: --input ::input::
+my-tool --threads ::(--/-t)threads=4:: --input "::!(--/-i)input::"
 ```
 
 Advice:
@@ -333,9 +348,9 @@ ARGS
 
 RUN
 <taffish>
-mkdir -p ::outdir::
-[[taf: taf-fastqc-v0.12.1-r1 fastqc --threads ::threads:: --outdir ::outdir:: ::input:: ::(@:)fastqc-step::]]
-[[taf: taf-multiqc-v1.35-r2 multiqc ::outdir:: ::(@:)multiqc-step::]]
+mkdir -p ::outdir:: || exit 1
+[[taf: taf-fastqc-v0.12.1-r1 fastqc --threads ::threads:: --outdir ::outdir:: ::input:: ::(@:)fastqc-step::]] || exit 1
+[[taf: taf-multiqc-v1.35-r2 multiqc --outdir ::outdir::/multiqc ::outdir:: ::(@:)multiqc-step::]]
 ```
 
 In this example:
@@ -376,10 +391,10 @@ Advice:
 
 ## Writing Help Documentation
 
-`docs/help.md` is required. The built command prints it for:
+`docs/help.md` is required. After `taf build`, run this command from the project root to display the help from the snapshot without installing the app:
 
 ```sh
-taf-my-tool-v0.1.0-r1 --help
+target/taf-my-tool-v0.1.0-r1 --help
 ```
 
 Recommended content:
@@ -394,25 +409,52 @@ Recommended content:
 - Citation instructions.
 - License notes.
 
-Minimal example:
+Help appears directly in the terminal. Use plain text without Markdown headings or fences for official projects. For example:
 
-````md
-# my-tool
+```text
+my-tool — A TAFFISH wrapper for My Tool.
 
-A TAFFISH wrapper for My Tool.
+Usage:
+  taf-my-tool-v0.1.0-r1 --input sample.fa --output result.txt
+```
 
-## Usage
+<a id="help-v1"></a>
+## From Interface Template To Ready
+
+For both tools and flows, `taf new` generates `docs/interface.cwl` describing the wrapper users invoke. It is not an executable CWL workflow or a replacement for `--help`.
+
+**Practice offline validation.** Run this from the **source root of the matching Core version**. It replaces only the fresh template in a temporary directory, using a fixture with the same identity:
 
 ```sh
-taf-my-tool-v0.1.0-r1 --input sample.fa --output result.txt
+(
+  set -e
+  repo=$PWD
+  work=$(mktemp -d)
+  cd "$work"
+  taf new contract-demo --tool --version 0.1.0
+  cd contract-demo
+  taf check
+  cp "$repo/test/taf-project/interface-v1.cwl" docs/interface.cwl
+  taf check
+)
 ```
-````
+
+The first check should report an unfinished template; the second should accept a `ready` description. The fixture describes a fictional counter that the scaffold does not implement. Do not publish this exercise. For multi-entry and flow examples, see `docs/standards/examples/greetings.cwl` and `counter-flow.cwl` in the same source tree.
+
+**Describe your own project:**
+
+1. Keep one self-contained UTF-8 JSON document with CWL v1.2, `taffish:profile = help-v1` and `taffish:baseLanguage` set to `en`. Write titles, prose and examples in English. Match `repository`, `appName`, `command` and `version` under `taffish:app` to the project, including `-rN` in the version.
+2. Inventory public operations. Record the basis and sources in `taffish:entryBasis` and `taffish:evidence`. Start `baseCommand` with the wrapper command. Describe dispatch, inputs, outputs, bindings, defaults, constraints, results, streams and side effects per entry. Describe the flow's own entry and forwarding slots, not a copy of its dependencies' options.
+3. Write each input's `doc` in order: `Purpose:`, `Value:`, `If omitted:`, `Conditions:`, `Example:`. Give each entry at least one `basic` scenario. Each `basic` scenario needs at least one `complete` example that satisfies types, hard rules and stdin requirements. Verify omitted arguments, explicit overrides and actual outputs.
+4. The defaults are `template` for `taffish:status` and `unknown` for `taffish:entryCoverage`. Declare `partial` coverage and specific gaps where applicable. Partial coverage can be `ready` but does not waive required content. When finished, set the status to `ready`, run `taf check` again and test the documented examples.
+
+Validation only checks the static description. See `docs/standards/en/help-v1-examples.md` in the matching source tree for detailed fields and examples, and [App interfaces](app-interfaces.en.md) for inspecting and updating installed descriptions.
 
 ## Containerized Tool Apps
 
 Use containers when a tool has complex system packages, compiled dependencies, or bioinformatics runtime requirements.
 
-Minimal container metadata:
+For a project that builds its own image, use the configuration below. To reuse an existing image, omit `dockerfile` and `build_platforms` but keep `image` and `[smoke]`:
 
 ```toml
 [container]
@@ -431,14 +473,13 @@ Minimal entry point:
 
 ```taf
 <taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --input ::input::
+my-tool ::*ARGV*::
 ```
 
 Requirements:
 
 - Image tag should match `<version>-r<release>`.
-- Dockerfile should be versioned in the app repository.
-- Image build workflow should live in the app repository.
+- If you build your own image, version the Dockerfile and any image build workflow in the app repository.
 - GHCR package should be public so users can pull it.
 - `[smoke]` should contain real checks that prove the expected executable exists and a minimal command can run.
 
@@ -457,8 +498,8 @@ Flow apps call other apps through `[[taf: ...]]`:
 
 ```taf
 <taffish>
-[[taf: taf-trim-v1.0.0-r1 sample.fq]]
-[[taf: taf-align-v2.0.0-r1 sample.trimmed.fq]]
+[[taf: taf-trim-v1.0.0-r1 trim sample.fq]] || exit 1
+[[taf: taf-align-v2.0.0-r1 align sample.trimmed.fq]]
 ```
 
 Dependencies should be declared in `taffish.toml`:
@@ -494,13 +535,13 @@ Compile the current project:
 taf compile -- --input sample.fa
 ```
 
-Run the current project:
+Once `sample.fa` and the runtime are available, run the project. If you need to build an image first, use the next example instead:
 
 ```sh
 taf run -- --input sample.fa
 ```
 
-For a containerized app whose image has not been published to a remote registry, build the image locally first, then run with the same backend:
+To build the image locally, `[container]` must declare both `image` and a `dockerfile` pointing to an existing file. Use the same backend for the build and the test run:
 
 ```sh
 taf build --image --backend docker
@@ -521,12 +562,11 @@ TAFFISH_CONTAINER_BACKEND=podman taf-my-tool-v0.1.0-r1 --compile --help
 This does not override explicit backend tags. During local project runs,
 `taf run --backend ...` has priority over the environment variable.
 
-If the app truly requires one backend, or if it only exists in one local backend
-store during development, use an explicit backend tag in `src/main.taf`:
+If the local image is available in only one backend, use the temporary selection above. Pin a backend in `src/main.taf` only if the app actually requires it:
 
 ```taf
 <taf-app:podman:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --input ::input::
+my-tool ::*ARGV*::
 ```
 
 If the app is portable but has backend-specific runtime requirements, keep the
@@ -546,53 +586,28 @@ runtime policy that is not part of the app itself.
 Common checks:
 
 - Required `taffish.toml` fields.
-- `src/main.taf` exists and can be parsed.
+- The file named by `[package].main` (by default `src/main.taf`) exists and can be parsed.
 - `docs/help.md` exists.
-- Dockerfile exists.
+- With TAFFISH 0.13.0 or later, `taf check` validates a present `docs/interface.cwl` offline. A legacy project can pass without it, and a valid template can pass while awaiting author input.
+- If the project declares `[container].dockerfile`, the file exists.
 - Container image tag matches current version and release.
 - Flow dependencies are declared.
 
 ## Build
 
-Build the versioned command wrapper:
+To build just the versioned launcher and snapshot without building an image, use the following command. This works for non-container projects and projects that reuse an image with `taf new ... --image` alone:
 
 ```sh
 taf build
 ```
 
-`taf build` builds only the command wrapper by default. It does not build container images.
-
-Build the container image:
-
-```sh
-taf build --image
-```
-
-Build command wrapper and image:
-
-```sh
-taf build --all
-```
-
-Select an image build backend:
+If the project declares both `[container].image` and `[container].dockerfile`, you can also build the image and launcher together:
 
 ```sh
 taf build --all --backend docker
 ```
 
-Recommended local flow for containerized app development:
-
-```sh
-taf build --image --backend docker
-taf run --backend docker -- --help
-taf build
-```
-
-To build image and command wrapper together:
-
-```sh
-taf build --all --backend docker
-```
+`taf build --image` builds only the image, leaving the launcher unchanged. Both this command and `taf build --all` fail without `[container].dockerfile`. Both accept `--backend docker` or `--backend podman`.
 
 Build artifacts:
 
@@ -601,20 +616,45 @@ target/taf-my-tool-v0.1.0-r1
 target/.taf-my-tool-v0.1.0-r1/
 ```
 
-The built command uses the frozen source snapshot, not the live `src/` directory. In 0.11.0, rerunning `taf build` verifies and reuses matching artifacts; an invalid snapshot is rebuilt in staging. A publish dry-run shows the plan, not evidence that the wrapper was built or tested.
+Commands use a frozen snapshot. Rerun `taf build` after changing source or documentation; matching artifacts are reused. Review any changes to `[dependencies]` made by the build. Upgrading Core does not replace old wrappers. For the thin tool with a completed interface, compare the snapshot and check version, wrapper help, compiled text and upstream help separately:
 
-After upgrading both `taf` and `taffish` to 0.11.0, rerun `taf build` in any app source project that still uses an older wrapper to pick up the new history writer. Upgrading the core alone does not replace old wrappers; a local rebuild does not require republishing the app.
+```sh
+cmp docs/interface.cwl target/.taf-my-tool-v0.1.0-r1/docs/interface.cwl
+target/taf-my-tool-v0.1.0-r1 --version
+target/taf-my-tool-v0.1.0-r1 --help
+target/taf-my-tool-v0.1.0-r1 --compile --help
+target/taf-my-tool-v0.1.0-r1 -- --help
+```
 
 ## Publish
 
 From the app project root, run `taf check`. Proceed only if it passes, `docs/help.md`
 is present, and `[repository].url` points to the intended repository. For a containerized
-app, verify that its declared image builds and that `[smoke]` contains real checks,
-not scaffold placeholders. Stop if an existing tag points to a different commit or
+app, verify that the existing image is accessible or your own image builds successfully.
+Make sure `[smoke]` contains real checks, not scaffold placeholders.
+Stop if an existing tag points to a different commit or
 an existing Release conflicts with what you intend to publish.
 
-**Choose the release channel.** TAFFISH 0.11.0 does not require the new version to
-sort above earlier tags. Choose a prerelease only when the app is a preview:
+With TAFFISH 0.13.0 or later, every `taf publish` requires a valid, `ready`
+`docs/interface.cwl` in the commit to be published, including tag-only releases.
+Match the package name, command, repository and full version (for example,
+`1.2.3-r2`) to `taffish.toml`. Partial coverage is accepted when declared.
+
+Publish to a GitHub repository. Check that the root `LICENSE` contains real license text and review the proposed files. Inside a Git worktree, the first command below must identify the App root containing `taffish.toml`. If it finds only a parent repository, stop and prepare a separate App repository. Outside any worktree, a real publish can initialize a repository.
+
+```sh
+git rev-parse --show-toplevel
+git status --short --untracked-files=all
+git ls-files -- target/ release.md
+```
+
+Only `.gitkeep` should be tracked under `target/`. Do not track `release.md`. Adding files to `.gitignore` does not untrack them. The preview checks the planned content; publishing and resuming also check the actual commit. Preview a tag-only publish with:
+
+```sh
+taf publish --dry-run
+```
+
+**Choose the release channel.** The version need not sort above all previous tags. Choose a prerelease only for a preview:
 
 | What do you want to publish? | Options | Result on GitHub |
 | --- | --- | --- |
@@ -637,10 +677,7 @@ and publish a new recommended release:
 taf publish --release --build --dry-run
 ```
 
-Check the repository, tag, channel and build setting in the plan. A dry run does
-not build the wrapper, commit, tag, push or create a GitHub Release. For a
-prerelease, include `--pre` in the preview; to create a missing public repository,
-include `--create-repo --public`.
+A dry run may query the remote. Check the repository, remote check status, tag, channel, proposed files and build setting. `--build` requests a command build only, not an image. A preview does not build, commit, tag, push or create a GitHub Release. Include `--pre` for a prerelease or `--create-repo --public` when authorized to create a missing public repository. Actual repository creation also configures immutable releases and the release-tag ruleset by default. Check administrative permissions first.
 
 **Publish only after checking the plan.** Keep all selected options and replace
 `--dry-run` with `--yes`. For the recommended release above:
@@ -668,33 +705,32 @@ git remote -v
 On GitHub:
 
 - Check that the release tag exists.
-- Check GitHub Actions.
-- Check GHCR package visibility if the app uses a container.
+- If you use an image build workflow, check that GitHub Actions built the image successfully.
+- If you use GHCR, check that the package is public.
 - Check the `taffish-index` report if a new containerized version is not accepted; smoke or digest gates may have failed.
-- Check that TAFFISH Hub can index the package after the next index run.
+- Check that the package appears in the index after the next run and is visible on [TAFFISH Hub](https://taffish.github.io/en/).
 
 After the index updates:
 
 ```sh
 taf update
 taf search my-tool
-taf info my-tool
-taf install --dry-run my-tool
+taf info my-tool 0.1.0-r1
+taf install --dry-run my-tool 0.1.0-r1
 ```
 
-For private or local testing before a public Hub release, install directly from
-the project tree:
+Use the full version so you do not check the default by mistake. Inspect the source commit, image and interface record. An installation preview does not prove installation works. For private testing before publication, use a local project instead:
 
 ```sh
 taf install --from /path/to/my-tool
 taf list
-taf which taf-my-tool
+taf which taf-my-tool-v0.1.0-r1
 ```
 
 `taf install --from` checks the local project, copies the working tree into the
 selected TAFFISH home, builds the versioned command wrapper, and records the
 origin as `[local-project] <PROJECT-ROOT>`. It does not require `taf update`
-and does not auto-install dependencies.
+and does not auto-install dependencies or prove an indexed interface record exists.
 
 ## Version Maintenance
 
@@ -721,7 +757,7 @@ Increase `version` when:
 - A flow's main feature version changes.
 - App behavior changes in a way users should notice.
 
-Do not overwrite published tags. Publish a new release, for example from `0.1.0-r1` to `0.1.0-r2`.
+Never overwrite published tags. To change packaged files, publish a new packaging version, for example `0.1.0-r2` after `0.1.0-r1`. Update the interface identity and start `taffish:revision` at 1 for that new version's first official description. For a correction only to the external catalog description, keep the full version, increment the description revision and leave the published package and tag unchanged.
 
 ## Pre-Publish Checklist
 
@@ -731,16 +767,17 @@ Before publishing, confirm:
 - [ ] `command.name` starts with `taf-`.
 - [ ] `src/main.taf` can be parsed by `taf check`.
 - [ ] `docs/help.md` is updated.
+- [ ] For TAFFISH 0.13.0 or later, the release commit contains a valid, `ready` `docs/interface.cwl` for this App and its full packaging version.
 - [ ] If intended for public Hub discovery, `[meta]` contains useful domain, category, summary, and keywords.
 - [ ] For a tool app, upstream source is recorded in `[upstream]` where possible.
 - [ ] For scholarly bioinformatics tools, `[upstream]` includes verified `license`, `citation`, `doi`, and optionally `pmid`.
-- [ ] For a containerized app, image tag matches `version-release`.
+- [ ] For a containerized app, the image tag matches `<version>-r<release>`.
 - [ ] For a containerized app, `[smoke]` has real `exist` or `test` checks and no `TODO` placeholders.
-- [ ] For a containerized app, local `taf build --image --backend ...` and `taf run --backend ...` use a consistent backend.
+- [ ] The selected backend can access any reused image. For a local image build, use the same backend for the build and `taf run --backend ...`.
 - [ ] If testing a private app before public release, `taf install --from <PROJECT-DIR>` works from the project root or a child directory.
 - [ ] For a flow app, `[dependencies]` matches `[[taf: ...]]`.
 - [ ] `taf run` passes locally.
-- [ ] `taf build` or `taf build --all` passes.
+- [ ] `taf build` passes, or `taf build --all` passes with an image and Dockerfile declared.
 - [ ] For a GitHub Release, `release.md` has a real first-line summary and release notes.
 - [ ] `taf publish` was previewed with `--dry-run` and the intended channel and build options.
 - [ ] After publishing, GitHub Actions and Hub index are checked.

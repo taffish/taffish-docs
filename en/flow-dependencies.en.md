@@ -1,6 +1,8 @@
 # Flow And Dependencies Guide
 
-Flow apps are TAFFISH's mechanism for composing multiple apps. A flow uses the `<taffish>` tag and `[[taf: ...]]` syntax to call other taf apps, and declares install dependencies through `[dependencies]`.
+[English](flow-dependencies.en.md) | [中文](../zh/flow-dependencies.cn.md)
+
+A Flow’s `[[taf: ...]]` call names the command used at a step. Its `[dependencies]` section tells the installer which release to prepare. This guide shows how to check both with TAFFISH 0.13.0. For output, reporting and release conventions, see the [Flow developer guide](taf-flow-developer-guide.en.md).
 
 ## Table Of Contents
 
@@ -12,6 +14,7 @@ Flow apps are TAFFISH's mechanism for composing multiple apps. A flow uses the `
 - [Multiple Versions](#multiple-versions)
 - [Dependency Sync](#dependency-sync)
 - [Install Behavior](#install-behavior)
+- [Inspect steps with MCP](#inspect-steps-with-mcp)
 - [Design Advice](#design-advice)
 - [Common Mistakes](#common-mistakes)
 
@@ -35,39 +38,39 @@ Flow apps are not ideal for:
 
 ## Basic Form
 
-`src/main.taf`:
+This fictional counter from the Core examples demonstrates static checking and compilation. You do not need to install or run the child App. Start in an empty practice directory:
+
+```sh
+taf new counter-flow --flow --version 0.1.0
+cd counter-flow
+```
+
+In `counter-flow`, replace `src/main.taf` with:
 
 ```taf
+ARGS
+<(@:)count>
+RUN
 <taffish>
-[[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]]
-[[taf: taf-multiqc-v1.35-r2 multiqc .]]
+[[taf: taf-contract-demo-v0.1.0-r1 --count 3 ::(@:)count:: ]]
 ```
 
-`taffish.toml`:
+Append this section to `taffish.toml`. If the section already exists, merge the entry instead of duplicating the section:
 
 ```toml
-[package]
-name = "qc-flow"
-kind = "flow"
-version = "0.1.0"
-release = 1
-license = "Apache-2.0"
-main = "src/main.taf"
-
-[repository]
-url = "https://github.com/taffish/qc-flow"
-
-[command]
-name = "taf-qc-flow"
-
-[runtime]
-pipe = false
-command_mode = false
-
 [dependencies]
-taf-fastqc = "0.12.1-r1"
-taf-multiqc = "1.35-r2"
+taf-contract-demo = "0.1.0-r1"
 ```
+
+Run these commands in the project root. The last two print shell text without passing it to a shell for execution:
+
+```sh
+taf check
+taffish src/main.taf
+taffish src/main.taf @count: --quiet @:
+```
+
+Compare the output. Look for `taf-contract-demo-v0.1.0-r1 --compile --count 3` in the first compilation. The second adds `--quiet` after `3`. The parent supplies the fixed count. The optional block adds words only when provided. This exercise does not check the child’s availability or the precedence of a second `--count`. It does not qualify the project for publication.
 
 ## `[[taf: ...]]`
 
@@ -83,7 +86,7 @@ Prefer exact versioned commands in published flows:
 [[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]]
 ```
 
-In TAFFISH 0.11.0, write the inline delimiters in the **source**, not in a parameter value. A value containing `]]` or `[[taf:` cannot end or create a call. A full source comment line is not scanned; a trailing shell comment on a code line is not covered by that rule. `taf check/build` discover static dependencies without executing the call. This is a parsing rule, not shell escaping; see the [parameter examples](taf-script-tutorial.en.md#built-in-parameters).
+Since TAFFISH 0.11.0, inline delimiters must appear in the **source**, not in a parameter value. A value containing `]]` or `[[taf:` cannot end or create a call. A full source comment line is not scanned; a trailing shell comment on a code line is not covered by that rule. `taf check` and `taf build` discover static dependencies without executing the call. This is a parsing rule, not shell escaping; see the [parameter examples](taf-script-tutorial.en.md#built-in-parameters).
 
 During development, the base command can be used:
 
@@ -117,11 +120,12 @@ Inside loops, call the dependency inside the loop body where that step really
 runs:
 
 ```taf
+export bam mapq
 while IFS="$(printf '\t')" read -r sample_id bam || [ -n "$sample_id" ]; do
     [[taf: taf-rseqc-v5.0.4-r2 bam_stat.py -i '"$bam"' -q '"$mapq"' ]] \
         </dev/null \
         > "$outdir/03_results/rseqc/$sample_id.bam_stat.txt" \
-        2>> "$outdir/01_logs/steps/03_rseqc.log"
+        2>> "$outdir/01_logs/steps/03_rseqc.log" || exit 1
 done < "$outdir/00_inputs/bam_files.tsv"
 ```
 
@@ -153,6 +157,7 @@ arguments can only be known at runtime, write a concrete helper script under
 the real call site, for example:
 
 ```taf
+export script
 [[taf: taf-tool-vX-rY sh '"$script"' ]] </dev/null
 ```
 
@@ -163,13 +168,12 @@ only.
 
 Flows often need to connect user-facing domain parameters with low-level tool parameters. `(@:)` block parameters are designed for this.
 
-Example:
+This example illustrates argument placement only. It assumes validated names without spaces or shell metacharacters and a dedicated output directory. Real projects also need path and overwrite checks.
 
 ```taf
 ARGS
 <!(--/-i)input>
-<(--/-o)outdir>
-  qc
+<!(--/-o)outdir>
 <(--/-t)threads>
   4
 
@@ -177,7 +181,7 @@ ARGS
 
 RUN
 <taffish>
-mkdir -p ::outdir::
+mkdir -p ::outdir:: || exit 1
 [[taf: taf-fastqc-v0.12.1-r1 fastqc --threads ::threads:: --outdir ::outdir:: ::input:: ::(@:)fastqc-step::]]
 ```
 
@@ -233,7 +237,7 @@ user's low-level arguments may never reach the intended tool.
 
 ## Dependency Declaration
 
-Every taf app called by a flow should be declared in `[dependencies]`:
+In `taffish.toml`, use an **unquoted, unversioned command name** as the key and a double-quoted full version as the value. Core implements a restricted TOML subset. Quotes in `"taf-fastqc"` become part of the key, so it fails the `taf-` prefix check. Do not paste JSON keys from the Index into TOML.
 
 ```toml
 [dependencies]
@@ -241,29 +245,9 @@ taf-fastqc = "0.12.1-r1"
 taf-multiqc = "1.35-r2"
 ```
 
-The key is the base command name without the version:
-
-```text
-taf-fastqc
-```
-
-The value is a version id:
-
-```text
-0.12.1-r1
-```
-
-This maps to the versioned command:
-
-```text
-taf-fastqc-v0.12.1-r1
-```
-
-Do not put the version in the dependency key:
-
-```toml
-taf-fastqc-v0.12.1-r1 = "0.12.1-r1"
-```
+- `taf-fastqc = "0.12.1-r1"` maps to `taf-fastqc-v0.12.1-r1`. The separator is `-v`. Preserve any leading `v` in the version itself: `taf-demo = "v0.1.0-r1"` maps to `taf-demo-vv0.1.0-r1`.
+- If the version contains `-v`, declare it before building. For `taf-demo-v1-v2-r1` to mean release `1-v2-r1` of `taf-demo`, declare `taf-demo = "1-v2-r1"`. Also declaring `taf-demo-v1 = "2-r1"` makes the call ambiguous and stops both checking and building. Keep only the intended identity.
+- `"latest"` is available during development but does not pin a release. For a published Flow, pin both the call and the declaration. An exact declaration alone does not turn an unversioned call into a versioned one.
 
 ## Multiple Versions
 
@@ -271,8 +255,8 @@ One flow may require multiple versions of the same app:
 
 ```taf
 <taffish>
-[[taf: taf-align-v2.0.0-r1 old.fq]]
-[[taf: taf-align-v2.1.0-r1 new.fq]]
+[[taf: taf-align-v2.0.0-r1 align old.fq]] || exit 1
+[[taf: taf-align-v2.1.0-r1 align new.fq]]
 ```
 
 Then `[dependencies]` should use an array:
@@ -286,71 +270,41 @@ This means both versions are required. It is not an alternatives list.
 
 ## Dependency Sync
 
-`taf build` syncs `[dependencies]` from `src/main.taf` and removes stale dependencies.
+`taf check` scans inline calls in static `<taffish>` blocks of the file named by `[package].main` (normally `src/main.taf`). It reports missing declarations and exact version mismatches without correcting the manifest. Review the call sites and versions first.
 
-Typical workflow:
-
-```sh
-taf check
-taf build
-taf check
-```
-
-If `src/main.taf` calls:
-
-```taf
-[[taf: taf-dep-tool-v0.1.0-r1 in.fa]]
-[[taf: taf-new-tool-v1.2.3-r4 out.fa]]
-```
-
-then after:
+**Building writes files.** Preserve the original manifest before running:
 
 ```sh
 taf build
+taf check
 ```
 
-`taffish.toml` should contain:
-
-```toml
-[dependencies]
-taf-dep-tool = "0.1.0-r1"
-taf-new-tool = "1.2.3-r4"
-```
-
-`taf check` will report errors when:
-
-- A flow uses `[[taf: ...]]` but `[dependencies]` is missing.
-- The dependency version does not match the versioned command in `src/main.taf`.
-- Multiple versions are needed but the dependency value is only a single string.
+The Flow command build synchronizes `[dependencies]` before checking the build cache. Even an `up_to_date` result can mean stale entries and comments were removed. Review the manifest diff, especially for multiple versions of the same command. A manual declaration without a recognized call in the main file can disappear. Do not use a dummy call to retain it.
 
 ## Install Behavior
 
-When a user installs a flow:
+An indexed installation resolves and installs dependencies for the selected Flow version first, then the Flow. Every version in an array is required. Preview an indexed release, for example:
 
 ```sh
-taf install qc-flow
+taf install --dry-run bam-qc-flow 0.2.0-r1
 ```
 
-`taf install` reads dependencies from the index, installs dependencies first, then installs the flow itself.
+A preview does not install or test execution. Installing a local project with `taf install --from .` does not use the public index or install dependencies for you. Before running, check each full version and scope with `taf which`.
 
-Index representation:
+## Inspect steps with MCP
 
-```json
-"dependencies": {
-  "taf-fastqc": ["0.12.1-r1"],
-  "taf-multiqc": ["1.35-r2"]
-}
-```
+On a [read-only connection](taffish-mcp.en.md), ask `taffish_get_help` for `topic=flow` and `section=Quick start`. To preview a draft with `taffish_compile_source`, send sample values as a string array in `args`, without a command name. For a missing required position, check `error.message` and any `error.hint`.
 
-For multiple versions:
+**Locate a step in the source.** Pass the main file’s `path` to `taffish_summarize_file` or use `taffish_summarize_source` for source text. Check `flow.issues` first, then read `flow.steps` in source order. Add `step=1` to look up child help for the first call. Inline calls compile before the outer body runs. The shell controls execution order.
 
-```json
-"dependencies": {
-  "taf-align": ["2.0.0-r1", "2.1.0-r1"]
-}
-```
+**Trace the streams.** Connect the pipe first, then apply `redirects` from left to right. In `a | b < file > log 2>&1`, `b` reads from `file`. Opening `log` can truncate existing content. Both standard output and standard error from `b` then go to that file. Even if `streams.stdout` for `a` points to a pipe, that alone cannot establish that data reached `b`.
 
-The installer should treat every listed version as required.
+A multiline pipe, a heredoc body or a dynamic argument block can leave a step marked `shell=partial` and `streams=null`. Stream destinations can be unknown even when `flow.issues` is empty. Check the generated shell and every redirection, then verify actual results.
+
+**Choose the child help lookup that fits the question.**
+
+- For a source step, read `flow.child.status` first. The counter exercise above returns `unavailable` if the child app is absent. When present, use `flow.child.help_query` to call `taffish_get_app_interface`. If a `classic` connection used a per-request `userHome` or `systemHome` for the step, follow up on a server configured with the same installation directory.
+- For a public argument block in an installed Flow, call `taffish_get_app_interface` with the parent release’s target, scope, `interfaceSha256` and `provenanceSha256`. Specify the entry, scenario and `slot`. When `slotResolution.helpResolved=true`, pass only the arguments from `slotResolution.helpQuery` to read child help. To inspect a further slot, include the previous hop’s `trail` and specify the child scenario and slot. Test argument forwarding separately. `dispatch=flow` supports previews only.
 
 ## Design Advice
 
@@ -380,7 +334,7 @@ Avoid:
 
 Install succeeds but the flow fails:
 
-- Confirm dependency commands are installed.
+- Check each installed dependency by full version, for example `taf which fastqc 0.12.1-r1`.
 - Confirm the flow calls exact versioned commands.
 - Confirm container images for tool dependencies are public and pullable.
 

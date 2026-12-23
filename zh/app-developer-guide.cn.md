@@ -1,8 +1,10 @@
 # TAFFISH app 开发者指南
 
-本文面向希望开发 TAFFISH app 的维护者。它是一份从创建项目到发布到官方 TAFFISH Hub 的操作手册。
+[English](../en/app-developer-guide.en.md) | [中文](app-developer-guide.cn.md)
 
-官方 TAFFISH Hub 当前不是开放自助发布平台。只有 `taffish` GitHub 组织成员可以在官方组织下创建、发布和维护 app 仓库。目前官方维护者暂为单人维护；如果开发者希望把 app 纳入官方 Hub，需要先联系维护者申请加入组织，或由维护者协助审核与发布。
+本文以 TAFFISH 0.13.0 为准，从新建项目讲到发布后验证。先用 `taf --version` 确认本机版本。
+
+本地开发不需要加入官方组织。示例中的 `taffish` 仓库和镜像是占位地址，请替换成你有权维护的地址。进入官方 Hub 需联系维护者审核；向自己的仓库推送 tag 不等于被官方收录。
 
 本文是通用 app 生命周期指南。精确字段含义以 [`taffish.toml` 规范](taffish-toml-spec.cn.md)
 为准；Dockerfile、GHCR 和 smoke 细节以 [容器化 app 最佳实践](container-apps.cn.md)
@@ -19,6 +21,7 @@
 - [编写 `src/main.taf`](#编写-srcmaintaf)
 - [参数设计与 `@:` 块参数](#参数设计与--块参数)
 - [编写帮助文档](#编写帮助文档)
+- [从接口模板到 ready](#help-v1)
 - [容器化 tool app](#容器化-tool-app)
 - [flow app 与依赖](#flow-app-与依赖)
 - [本地检查与运行](#本地检查与运行)
@@ -35,15 +38,14 @@
 - 有清晰的 package name 和 command name。
 - 有稳定的版本号和 release 号。
 - 有可运行的 `src/main.taf`。
-- 有用户可读的 `docs/help.md`。
+- 有用户可读的 `docs/help.md`，发布时另有有效的英文 `docs/interface.cwl`。
 - 如果依赖容器，则镜像 tag 与 TAFFISH version id 对齐。
 - 如果依赖容器，则 `[smoke]` 已替换为真实检查，而不是默认 `TODO` 占位。
 - 如果准备进入公开 Hub，则尽量填写 `[meta]` 发现元数据。
 - 如果包装第三方生信软件，则尽量填写 `[upstream]`。
 - 如果是 flow，则准确声明 `[dependencies]`。
-- 能通过 `taf check`。
-- 能被 `taf build` 构建成版本化命令。
-- 发布后能被 `taffish-index` 自动发现。
+- 通过 `taf check`，用 `taf build` 构建并实测版本化命令。
+- 申请进入 Hub 时能由索引验证发布仓库和 tag。
 
 ## 选择 app 类型
 
@@ -79,32 +81,39 @@ Flow app 用于组合多个 TAFFISH app，形成分析流程。它通常：
 
 ## 创建项目
 
-创建默认 flow 项目：
+以下示例任选一个，在项目的父目录运行。`taf new` 不覆盖已有目录。
+
+Flow（省略 `--flow` 也是 Flow）：
 
 ```sh
-taf new my-flow
+taf new my-flow --flow
 ```
 
-创建 tool 项目：
+不带镜像的工具：
 
 ```sh
 taf new my-tool --tool
 ```
 
-创建带 Dockerfile 和镜像构建 workflow 的 tool 项目：
-
-```sh
-taf new my-tool --tool --docker
-```
-
-指定版本、release、仓库：
+带 Dockerfile 和镜像构建工作流的工具（`--no-actions` 可省去工作流）：
 
 ```sh
 taf new my-tool --tool --docker \
   --version 0.1.0 \
   --release 1 \
+  --license Apache-2.0 \
   --repo https://github.com/taffish/my-tool
 ```
+
+`--repo` 只设置项目仓库。即使换了仓库所有者，上例的默认镜像仍为 `ghcr.io/taffish/my-tool:0.1.0-r1`。可在 `--docker` 后加 `--image` 指定自己的镜像地址。
+
+复用已有镜像的工具（不加 `--docker`）：
+
+```sh
+taf new my-tool --tool --image ghcr.io/taffish/my-tool:0.1.0-r1
+```
+
+这种写法生成镜像引用和 smoke 元数据，不生成 Dockerfile 或镜像构建工作流。两种容器项目都要把主文件中的示例 `echo` 换成实际调用，让主文件的静态镜像引用与 `[container].image` 一致。运行 `taf check` 或 `taf build` 前，确认镜像标签与 `[package]` 中的 `<version>-r<release>` 一致，并把 `[smoke]` 里的 `TODO` 换成实际检查；复用已有镜像也不例外。自行构建镜像时还要改写示例 Dockerfile。`--license` 目前只支持 Apache-2.0 模板。另行核对上游的分发条件。
 
 ## 项目结构
 
@@ -112,19 +121,21 @@ taf new my-tool --tool --docker \
 
 ```text
 my-tool/
+  .gitignore
   release.md
   taffish.toml
   src/
     main.taf
   docs/
     help.md
+    interface.cwl          # TAFFISH 0.13.0+
   target/
     .gitkeep
   README.md
   LICENSE
 ```
 
-带 Dockerfile 的项目：
+带 Dockerfile 的项目还包括（默认启用工作流）：
 
 ```text
 my-tool/
@@ -140,12 +151,13 @@ my-tool/
 - `taffish.toml`：app 元数据、运行方式、依赖、容器、smoke checks、平台和 upstream 信息。
 - `src/main.taf`：app 的 TAFFISH 源码。
 - `docs/help.md`：构建后命令的 `--help` 输出来源。
+- `docs/interface.cwl`：从 TAFFISH 0.13.0 起，`taf new` 会为工具和 Flow 的对外命令生成 CWL v1.2 模板。填写实际输入、输出、基础用法及示例，符合规范后将 `taffish:status` 设为 `ready`。[App 项目规范](https://github.com/taffish/taffish/blob/main/docs/standards/zh-CN/taffish-project-spec.md)
 - `target/`：本地构建产物目录，不应作为源码手工维护。
 - `docker/Dockerfile`：容器化 tool app 的镜像定义。
+- `.github/workflows/build-image.yml`：镜像构建工作流。
 - `release.md`：被 ignore 的本地发布说明草稿，用于 publish message 和 GitHub Release notes。
 
-`taf new` 会创建 `release.md` 并把它加入 `.gitignore`。它由
-`taf publish --release` 使用，不应该作为 app 源码提交。
+仓库的 `main` 文档可能与本机版本不同。请在同版 Core 源码中查阅 `docs/standards/zh-CN/taffish-project-spec.md`。`release.md` 只供 `taf publish --release` 使用，不应作为源码提交。
 
 ## 编写 `taffish.toml`
 
@@ -254,7 +266,7 @@ my-tool ::*ARGV*::
 my-tool ::*ARGV*::
 ```
 
-这种薄 wrapper 有两种常用模式：
+以下示例假设已经安装并启用了 `taf-my-tool` 别名。先看薄 wrapper 如何转发选项：
 
 ```sh
 taf-my-tool -- --help
@@ -268,15 +280,13 @@ taf-my-tool my-tool --help
 taf-my-tool helper-command --help
 ```
 
-当运行时第一个参数不像选项时，TAFFISH 会把用户给出的命令放到同一个 app
-运行环境/容器中执行。对于一个镜像里包含多个上游可执行程序的容器化 tool app，
-优先使用这一能力。
+在 `<taf-app:...>` 中，去掉 wrapper 选项后，如果第一个实参去掉首尾空格、制表符后非空且不以 `-` 开头，实参会用空格拼成一条命令，替代默认主体。`--` 只结束 wrapper 选项解析。因此要传位置参数请写 `taf-my-tool my-tool sample.fa`，不要写 `taf-my-tool -- sample.fa`。`[runtime]` 的 `pipe`、`command_mode` 是声明，不会切换这一行为。`::*ARGV*::` 展开为 shell 文本，不保证保留任意参数边界。
 
 Flow app 通常使用 `<taffish>`：
 
 ```taf
 <taffish>
-[[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]]
+[[taf: taf-fastqc-v0.12.1-r1 fastqc sample.fq]] || exit 1
 [[taf: taf-multiqc-v1.35-r2 multiqc .]]
 ```
 
@@ -284,7 +294,7 @@ Flow app 通常使用 `<taffish>`：
 
 ```taf
 <taf-app:shell>
-my-tool --threads ::threads=4:: --input ::input::
+my-tool --threads ::(--/-t)threads=4:: --input "::!(--/-i)input::"
 ```
 
 建议：
@@ -329,9 +339,9 @@ ARGS
 
 RUN
 <taffish>
-mkdir -p ::outdir::
-[[taf: taf-fastqc-v0.12.1-r1 fastqc --threads ::threads:: --outdir ::outdir:: ::input:: ::(@:)fastqc-step::]]
-[[taf: taf-multiqc-v1.35-r2 multiqc ::outdir:: ::(@:)multiqc-step::]]
+mkdir -p ::outdir:: || exit 1
+[[taf: taf-fastqc-v0.12.1-r1 fastqc --threads ::threads:: --outdir ::outdir:: ::input:: ::(@:)fastqc-step::]] || exit 1
+[[taf: taf-multiqc-v1.35-r2 multiqc --outdir ::outdir::/multiqc ::outdir:: ::(@:)multiqc-step::]]
 ```
 
 这个例子里：
@@ -361,13 +371,11 @@ mkdir -p ::outdir::
 
 ## 编写帮助文档
 
-`docs/help.md` 是必需文件。构建后的命令执行：
+`docs/help.md` 是必需文件。在项目根目录执行 `taf build` 后，以下命令显示快照中的帮助，无需另行安装：
 
 ```sh
-taf-my-tool-v0.1.0-r1 --help
+target/taf-my-tool-v0.1.0-r1 --help
 ```
-
-会输出该文件内容。
 
 建议包含：
 
@@ -381,25 +389,52 @@ taf-my-tool-v0.1.0-r1 --help
 - 引用方式
 - 许可证说明
 
-最小示例：
+帮助会直接显示在终端。官方项目用纯文本，不加 Markdown 标题和代码围栏。例如：
 
-````md
-# my-tool
+```text
+my-tool — A TAFFISH wrapper for My Tool.
 
-A TAFFISH wrapper for My Tool.
+Usage:
+  taf-my-tool-v0.1.0-r1 --input sample.fa --output result.txt
+```
 
-## Usage
+<a id="help-v1"></a>
+## 从接口模板到 ready
+
+`taf new` 给工具和 Flow 都生成 `docs/interface.cwl`，描述用户调用的封装命令。它不是用来执行流程的 CWL 工作流，也不替代 `--help`。
+
+**先练习离线校验。** 从同版 Core **源码根目录**运行以下示例。它只覆盖临时目录中新建的模板，使用身份完全匹配的测试文件：
 
 ```sh
-taf-my-tool-v0.1.0-r1 --input sample.fa --output result.txt
+(
+  set -e
+  repo=$PWD
+  work=$(mktemp -d)
+  cd "$work"
+  taf new contract-demo --tool --version 0.1.0
+  cd contract-demo
+  taf check
+  cp "$repo/test/taf-project/interface-v1.cwl" docs/interface.cwl
+  taf check
+)
 ```
-````
+
+第一次应提示模板仍待填写；第二次应通过 `ready` 描述校验。测试文件描述的是虚构计数器，脚手架没有实现它。不要发布这个练习项目。多入口与 Flow 示例见同版源码的 `docs/standards/examples/greetings.cwl` 和 `counter-flow.cwl`。
+
+**填写自己的项目：**
+
+1. 保持单个自足的 UTF-8 JSON 文件，采用 CWL v1.2 和 `taffish:profile = help-v1`，`taffish:baseLanguage` 为 `en`，标题、正文和示例都用英文。`taffish:app` 的 `repository`、`appName`、`command`、`version` 必须逐项匹配项目，版本要含 `-rN`。
+2. 清点外部操作，用 `taffish:entryBasis` 和 `taffish:evidence` 记录依据。`baseCommand` 从 wrapper 命令开始。分别记录入口分派、输入、输出、绑定、默认值、约束、结果、标准流和副作用。Flow 描述自己的入口和转发参数槽，不照抄子工具参数表。
+3. 每个输入的 `doc` 按顺序写 `Purpose:`、`Value:`、`If omitted:`、`Conditions:`、`Example:`。每个入口至少给一个 `basic` 场景，每个 `basic` 场景至少给一个满足类型、硬规则和标准输入前提的 `complete` 示例。核对省略参数、显式覆盖和实际输出。
+4. 默认 `taffish:status` 为 `template`，`taffish:entryCoverage` 为 `unknown`。如实标出 `partial` 及具体缺口；部分覆盖不妨碍 `ready`，但不能省掉必填说明。内容就绪后改为 `ready`，再执行 `taf check`，并实际运行所写示例。
+
+校验只检查静态描述。精确字段和完整示例见同版源码的 `docs/standards/zh-CN/help-v1-examples.md`；安装后如何查询和更新见 [App 接口](app-interfaces.cn.md)。
 
 ## 容器化 tool app
 
 如果 tool app 依赖复杂系统包、编译环境或生信软件，推荐使用容器。
 
-最小容器元数据：
+以下配置适用于自行构建镜像的项目。复用已有镜像时省去 `dockerfile` 和 `build_platforms` 两行，保留 `image` 和 `[smoke]`：
 
 ```toml
 [container]
@@ -418,14 +453,13 @@ test = ["my-tool --help"]
 
 ```taf
 <taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --input ::input::
+my-tool ::*ARGV*::
 ```
 
 要求：
 
 - 镜像 tag 应与 `<version>-r<release>` 一致。
-- Dockerfile 应随 app 仓库版本化。
-- 镜像构建 workflow 应在 app 仓库内。
+- 自行构建镜像时，Dockerfile 和使用的镜像构建工作流应随 app 仓库版本化。
 - GHCR package 应设置为 public，否则用户无法拉取。
 - `[smoke]` 应包含真实检查，用于证明目标可执行文件存在，并且一个最小命令可以运行。
 
@@ -442,8 +476,8 @@ Flow app 通过 `[[taf: ...]]` 调用其他 app：
 
 ```taf
 <taffish>
-[[taf: taf-trim-v1.0.0-r1 sample.fq]]
-[[taf: taf-align-v2.0.0-r1 sample.trimmed.fq]]
+[[taf: taf-trim-v1.0.0-r1 trim sample.fq]] || exit 1
+[[taf: taf-align-v2.0.0-r1 align sample.trimmed.fq]]
 ```
 
 依赖应写入 `taffish.toml`：
@@ -479,13 +513,13 @@ taf check
 taf compile -- --input sample.fa
 ```
 
-运行当前项目：
+准备好 `sample.fa` 和运行环境后，运行当前项目。若需先构建镜像，改用下一组命令：
 
 ```sh
 taf run -- --input sample.fa
 ```
 
-如果是容器化 app，并且镜像还没有发布到远端 registry，通常需要先在本地构建镜像，再用相同后端试运行：
+仅当 `[container]` 声明了 `image` 和指向已有文件的 `dockerfile` 时，才可以先在本地构建镜像，再用相同后端试运行：
 
 ```sh
 taf build --image --backend docker
@@ -505,12 +539,11 @@ TAFFISH_CONTAINER_BACKEND=podman taf-my-tool-v0.1.0-r1 --compile --help
 这个环境变量不会覆盖显式 backend 标签。本地项目运行时，`taf run --backend ...`
 的优先级高于这个环境变量。
 
-如果 app 确实只能使用某一个后端，或者开发期只在某个本地后端中存在，建议把
-`src/main.taf` 中的泛化标签改成显式后端标签：
+本地镜像只在某个后端可用时，优先用上述临时选择。仅当 app 本身依赖某个后端时，才在 `src/main.taf` 固定后端：
 
 ```taf
 <taf-app:podman:ghcr.io/taffish/my-tool:0.1.0-r1>
-my-tool --input ::input::
+my-tool ::*ARGV*::
 ```
 
 如果 app 本身可移植，但不同后端需要不同 runtime 参数，应保留泛化 `container` 标签，并使用
@@ -529,53 +562,28 @@ my-tool ::*ARGV*::
 常见检查内容：
 
 - `taffish.toml` 必需字段。
-- `src/main.taf` 是否存在并可解析。
+- `[package].main` 指定的主文件（默认 `src/main.taf`）是否存在并可解析。
 - `docs/help.md` 是否存在。
-- Dockerfile 是否存在。
+- 使用 TAFFISH 0.13.0 及以上版本时，`taf check` 会离线检查已有的 `docs/interface.cwl`。缺少该文件的旧项目仍可通过，格式有效的模板也可通过并提示待填写。
+- 若声明了 `[container].dockerfile`，对应的文件是否存在。
 - 容器镜像 tag 是否匹配当前 version/release。
 - flow 依赖是否声明。
 
 ## 构建
 
-构建版本化 command wrapper：
+只构建版本化启动器和快照，不构建镜像。非容器项目和只用 `taf new ... --image` 复用已有镜像的项目都用这条命令：
 
 ```sh
 taf build
 ```
 
-`taf build` 默认只构建 command wrapper，不会构建容器镜像。
-
-构建容器镜像：
-
-```sh
-taf build --image
-```
-
-同时构建 command wrapper 和容器镜像：
-
-```sh
-taf build --all
-```
-
-指定镜像构建后端：
+若项目同时声明了 `[container].image` 和 `[container].dockerfile`，也可以一次构建镜像和启动器：
 
 ```sh
 taf build --all --backend docker
 ```
 
-本地开发容器化 app 时，推荐先明确后端：
-
-```sh
-taf build --image --backend docker
-taf run --backend docker -- --help
-taf build
-```
-
-如果希望一次性构建镜像和 command wrapper，可以使用：
-
-```sh
-taf build --all --backend docker
-```
+`taf build --image` 只构建镜像，不更新启动器。未声明 `[container].dockerfile` 时，它和 `taf build --all` 都会报错。两种命令都可以用 `--backend docker` 或 `--backend podman` 选择构建后端。
 
 构建产物：
 
@@ -584,18 +592,40 @@ target/taf-my-tool-v0.1.0-r1
 target/.taf-my-tool-v0.1.0-r1/
 ```
 
-构建后的命令使用冻结的源码快照，不实时读取 `src/`。在 0.11.0 中，重复运行 `taf build` 会校验并复用匹配的产物；失效的快照会在暂存区重建。publish dry-run 只展示计划，不能证明 wrapper 已生成或通过测试。
+命令读取冻结快照。修改源码或文档后重新 `taf build`；匹配的产物会复用。构建可能同步 `[dependencies]`，注意复核差异。升级 Core 不会自动替换旧 wrapper。以已补齐接口的薄工具为例，分别核对快照、版本、包装帮助、编译文本和上游帮助：
 
-将配套的 `taf` 和 `taffish` 升级到 0.11.0 后，在仍使用旧 wrapper 的 app 源码项目中再运行一次 `taf build`，让 wrapper 使用新的历史记录机制。升级核心本身不会替换旧 wrapper；本地重建不需要重发 app。
+```sh
+cmp docs/interface.cwl target/.taf-my-tool-v0.1.0-r1/docs/interface.cwl
+target/taf-my-tool-v0.1.0-r1 --version
+target/taf-my-tool-v0.1.0-r1 --help
+target/taf-my-tool-v0.1.0-r1 --compile --help
+target/taf-my-tool-v0.1.0-r1 -- --help
+```
 
 ## 发布
 
 在 app 项目根目录运行 `taf check`，通过后再发布。确认 `docs/help.md` 存在，
-`[repository].url` 指向这次要发布的仓库。容器化 app 还需验证声明的镜像可以构建，
+`[repository].url` 指向这次要发布的仓库。容器化 app 还需确认已有镜像可用或自建镜像能成功构建，
 并在 `[smoke]` 中写好实际检查，不能保留脚手架占位值。如果同名 tag 指向不同的提交，
 或已有 Release 与本次发布意图冲突，请停止发布。
 
-**先选发布渠道。** TAFFISH 0.11.0 不要求新版本号排在所有历史 tag 之后。只有交付预览版时才选预发布：
+使用 TAFFISH 0.13.0 及以上版本时，每次 `taf publish` 都要求待发布提交中含有有效、状态为 `ready` 的 `docs/interface.cwl`，仅发布 tag 时也一样。核对描述中的包名、命令、仓库和含封装修订号的完整版本（例如 `1.2.3-r2`）均与 `taffish.toml` 一致。允许明确声明部分覆盖。
+
+发布目标是 GitHub 仓库。检查根目录的 `LICENSE` 有实际许可正文，并审核拟提交文件。如果项目在 Git 工作树内，以下第一条命令必须指向包含 `taffish.toml` 的 App 根目录；若只找到父仓库请停止，先为 App 准备独立仓库。项目不在任何工作树时，正式发布可以初始化仓库。
+
+```sh
+git rev-parse --show-toplevel
+git status --short --untracked-files=all
+git ls-files -- target/ release.md
+```
+
+预期 `target/` 只跟踪 `.gitkeep`，`release.md` 不跟踪。`.gitignore` 不会撤销已经跟踪的文件。预演会核查拟发布内容；执行或恢复发布时还要核对实际提交。只发 tag 也先预演：
+
+```sh
+taf publish --dry-run
+```
+
+**选择发布渠道。** 版本号无需高于所有历史 tag。只有交付预览版时才选预发布：
 
 | 你想发布什么？ | 选项 | GitHub 上的结果 |
 | --- | --- | --- |
@@ -615,9 +645,7 @@ target/.taf-my-tool-v0.1.0-r1/
 taf publish --release --build --dry-run
 ```
 
-检查计划里的仓库、tag、渠道和构建选项。预览不会构建包装器、提交、打 tag、推送或创建
-GitHub Release。如果要发预览版，预览时就加上 `--pre`；如果还要创建一个不存在的公开仓库，
-预览时就加上 `--create-repo --public`。
+预演可能查询远端；核对仓库、远端检查状态、tag、渠道、提交内容和构建选项。`--build` 只要求构建命令，不构建镜像。预演不构建、不提交、不打 tag、不推送，也不创建 GitHub Release。预发布加 `--pre`；经授权创建不存在的公开仓库时，预演就加 `--create-repo --public`。实际创建仓库时默认还会配置不可变 Release 和发布标签规则集，请先确认有相应管理权限。
 
 **确认后再发布。** 保留全部已核对的选项，只将 `--dry-run` 换成 `--yes`。
 上面推荐正式版的例子对应：
@@ -632,14 +660,22 @@ tag 已发布，不代表 app 的镜像构建已成功，也不代表该版本�
 
 ## 发布后检查
 
-发布后应检查：
+先检查本地仓库：
+
+```sh
+git tag
+git status
+git remote -v
+```
+
+再检查远端：
 
 - GitHub release tag 是否存在。
-- 如果有 Dockerfile，GitHub Actions 镜像构建是否成功。
-- GHCR package 是否 public。
+- 如果使用镜像构建工作流，GitHub Actions 是否构建成功。
+- 如果使用 GHCR，package 是否公开。
 - 如果新的容器化版本没有进入 index，检查 `taffish-index` report；可能是 smoke 或 digest gate 未通过。
 - `taffish-index` 下一次自动运行后是否收录 app。
-- [taffish.github.io](https://taffish.github.io) 是否能看到 app。
+- [TAFFISH Hub](https://taffish.github.io/zh/) 是否能看到该版本。
 - 本地执行 `taf update` 后是否能 `taf install`。
 
 手动验证：
@@ -647,21 +683,21 @@ tag 已发布，不代表 app 的镜像构建已成功，也不代表该版本�
 ```sh
 taf update
 taf search my-tool
-taf info my-tool
-taf install --dry-run my-tool
+taf info my-tool 0.1.0-r1
+taf install --dry-run my-tool 0.1.0-r1
 ```
 
-如果是公开 Hub 发布前的私有/本地测试，也可以直接从项目目录安装：
+写全版本号，避免查到默认版。核对来源提交、镜像及接口记录，安装预演不代表实际安装成功。公开前私有测试可改用本地项目：
 
 ```sh
 taf install --from /path/to/my-tool
 taf list
-taf which taf-my-tool
+taf which taf-my-tool-v0.1.0-r1
 ```
 
 `taf install --from` 会检查本地项目、把当前工作树复制到选定的 TAFFISH home、
 构建带版本的 command wrapper，并把来源记录为 `[local-project] <PROJECT-ROOT>`。
-它不需要先运行 `taf update`，也不会自动安装依赖。
+它不需要先运行 `taf update`，不会自动安装依赖，也不证明索引里有可用的接口记录。
 
 ## 维护版本
 
@@ -688,7 +724,7 @@ tag = "v0.1.0-r1"
 - flow 的主要功能版本变化。
 - app 行为发生需要用户明确感知的变化。
 
-不要覆盖已经发布的 tag。需要修复时发布新的 release，例如从 `0.1.0-r1` 到 `0.1.0-r2`。
+不要覆盖已发布的 tag。若更改包内文件，发布新的包装版本，例如从 `0.1.0-r1` 到 `0.1.0-r2`，同步更新接口身份，新版本首份正式描述的 `taffish:revision` 从 1 开始。若只修正外部目录中的接口描述，保持相同完整版本，递增描述修订号，不改已发包或 tag。
 
 ## 发布前检查清单
 
@@ -698,16 +734,17 @@ tag = "v0.1.0-r1"
 - [ ] `command.name` 以 `taf-` 开头。
 - [ ] `src/main.taf` 可以被 `taf check` 解析。
 - [ ] `docs/help.md` 已更新。
+- [ ] 使用 TAFFISH 0.13.0 及以上版本时，待发布提交已包含有效、状态为 `ready` 的 `docs/interface.cwl`，其身份和完整包装版本与本 App 相符。
 - [ ] 如果准备进入公开 Hub，`[meta]` 中包含有用的 domain、category、summary 和 keywords。
 - [ ] 如果是 tool app，确认上游软件来源写入 `[upstream]`。
 - [ ] 对学术生信工具，`[upstream]` 包含已确认的 `license`、`citation`、`doi`，以及可选的 `pmid`。
-- [ ] 如果是容器化 app，镜像 tag 与 `version-release` 一致。
+- [ ] 如果是容器化 app，镜像 tag 与 `<version>-r<release>` 一致。
 - [ ] 如果是容器化 app，`[smoke]` 已经包含真实的 `exist` 或 `test` 检查，并且没有 `TODO` 占位。
-- [ ] 如果是容器化 app，本地 `taf build --image --backend ...` 和 `taf run --backend ...` 使用一致后端。
+- [ ] 复用已有镜像时，运行后端可以使用该镜像。自行构建时，镜像构建和 `taf run --backend ...` 使用同一后端。
 - [ ] 如果要在公开发布前测试私有 app，`taf install --from <PROJECT-DIR>` 可以从项目根目录或子目录正常安装。
 - [ ] 如果是 flow app，`[dependencies]` 与 `[[taf: ...]]` 一致。
 - [ ] `taf run` 在本地通过。
-- [ ] `taf build` 或 `taf build --all` 通过。
+- [ ] `taf build` 通过，或已声明镜像及 Dockerfile 并通过 `taf build --all`。
 - [ ] 要创建 GitHub Release 时，`release.md` 已写好首行摘要和发布说明。
 - [ ] 已用 `--dry-run` 预览 `taf publish` 计划，核对了拟采用的渠道和构建选项。
 - [ ] 发布后检查 GitHub Actions 和 Hub index。
