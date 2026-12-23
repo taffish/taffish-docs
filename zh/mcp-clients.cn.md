@@ -23,7 +23,7 @@ command -v taffish-mcp
 
 ## 官方配置参考
 
-[stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) · [Codex](https://developers.openai.com/codex/mcp/) · [Claude Code](https://code.claude.com/docs/en/mcp) · [Cursor](https://cursor.com/docs/context/mcp) · [Cline](https://docs.cline.bot/mcp/mcp-overview)
+[stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) · [Codex](https://developers.openai.com/codex/mcp/) · [Claude Code](https://code.claude.com/docs/en/mcp) · [Cursor](https://cursor.com/cn/guides/coding-agent-mcp#cursor-mcp-1) · [Cline](https://docs.cline.bot/mcp/mcp-overview)
 
 以所安装客户端的文档为准。下例启动本机 stdio 子进程。注册服务不会更改 [Skill 启动脚本](agent-skill.cn.md)或它的环境。
 
@@ -67,7 +67,12 @@ claude mcp list
 
 ## Cursor
 
-打开相应层级的 MCP 设置。使用 `.cursor/mcp.json` 的版本可合并上述 [JSON 示例](#通用-stdio-配置)。确认哪些项目可以启动该服务。
+按需选择一个配置文件：
+
+- **仅当前项目**：项目根目录下的 `.cursor/mcp.json`。
+- **在 Cursor 中打开的所有项目**：个人主目录下的 `~/.cursor/mcp.json`。
+
+新建文件时使用完整的 [JSON 示例](#通用-stdio-配置)。已有配置时，将 `taffish_read` 添加到 `mcpServers` 中，保留其他服务。
 
 ## Cline
 

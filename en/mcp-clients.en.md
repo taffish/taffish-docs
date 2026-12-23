@@ -23,7 +23,7 @@ Replace `/absolute/path/taffish-mcp` with the verified absolute path. Choose **o
 
 ## Official Configuration References
 
-[stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) · [Codex](https://developers.openai.com/codex/mcp/) · [Claude Code](https://code.claude.com/docs/en/mcp) · [Cursor](https://cursor.com/docs/context/mcp) · [Cline](https://docs.cline.bot/mcp/mcp-overview)
+[stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) · [Codex](https://developers.openai.com/codex/mcp/) · [Claude Code](https://code.claude.com/docs/en/mcp) · [Cursor](https://cursor.com/guides/coding-agent-mcp#how-to-add-an-mcp-server-in-cursor) · [Cline](https://docs.cline.bot/mcp/mcp-overview)
 
 Use the client documentation for your installed version. These examples launch a local stdio process. Registering it leaves the [Skill launcher](agent-skill.en.md) and its environment unchanged.
 
@@ -67,7 +67,12 @@ claude mcp list
 
 ## Cursor
 
-Open the MCP settings for the chosen scope. For versions using `.cursor/mcp.json`, merge the [JSON example](#generic-stdio-configuration) into that file. Check which projects can start the server.
+Choose one configuration file:
+
+- **This project only:** `.cursor/mcp.json` at the project root.
+- **All projects you open in Cursor:** `~/.cursor/mcp.json` in your home directory.
+
+For a new file, use the full [JSON example](#generic-stdio-configuration). For an existing file, merge `taffish_read` into `mcpServers` alongside your other servers.
 
 ## Cline
 
