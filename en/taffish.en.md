@@ -7,7 +7,7 @@ commands. For example, `taf-fastqc-v0.12.1-r1` selects FastQC 0.12.1, packaging 
 An older script can still use that revision after an upgrade if you keep it installed.
 Reproducing the results also depends on the inputs, parameters, databases and environment.
 
-**For TAFFISH 0.13.0.** Check `taf --version` against the [Core releases](https://github.com/taffish/taffish/releases). If you use 0.12.0, follow the [matching documentation](https://github.com/taffish/taffish-docs/tree/v0.12.0).
+**TAFFISH 0.13.1** · Check your installation with `taf --version`. [Core releases](https://github.com/taffish/taffish/releases) · Earlier guides [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)
 
 The three commands have different roles:
 
@@ -20,7 +20,7 @@ The three commands have different roles:
 - [Design Goals](#design-goals)
 - [Installation](#installation)
 - [User And System Scope](#user-and-system-scope)
-- [The `taffish` Compiler](#the-taffish-compiler)
+- [The `taffish` Compiler](#the-taffish-compiler) · [Locate a compiler error](#compiler-feedback)
 - [`.taf` File Structure](#taf-file-structure)
 - [Parameter Syntax](#parameter-syntax)
 - [Built-In Runtime Tags](#built-in-runtime-tags)
@@ -35,9 +35,10 @@ The three commands have different roles:
 
 ## Design Goals
 
-TAFFISH does not try to replace shell, containers, package managers, or
-workflow engines. It uses an executable package model to make tool invocations
-more stable, portable, and directly usable as ordinary shell commands:
+When you share a script, a colleague can read the tool version from each
+versioned command, install that release on another compatible machine and
+adapt the inputs and arguments. TAFFISH packages each command with its
+usage and runtime requirements.
 
 - Every app has an explicit name, version, release, and command name.
 - Every app stores its runtime logic in a `.taf` file.
@@ -46,17 +47,21 @@ more stable, portable, and directly usable as ordinary shell commands:
 - Every app can be indexed by TAFFISH Hub and installed with `taf update` / `taf install`.
 - Flow apps can declare and call other taf apps for lightweight composition.
 
-TAFFISH is not a general workflow engine. Systems such as Nextflow and
-Snakemake can continue to handle DAG orchestration, scheduling, caching, and
+Systems such as Nextflow and Snakemake can continue to handle DAG orchestration, scheduling, caching, and
 pipeline-level reproducibility while calling installed `taf-*` commands as
 ordinary shell commands.
 
 ## Installation
 
-Follow [Quick Start: installation](quick-start.en.md#install) to choose a platform, source and scope,
-set `PATH` and verify the programs. Before upgrading or rolling back, read the
+Follow [Quick start](quick-start.en.md#install) to choose a platform, source and scope.
+Standard personal installations in interactive Bash or Zsh can set up `PATH`
+as needed. Add `--no-modify-path` to manage it yourself.
+Before upgrading or rolling back, read the
 [migration checks](quick-start.en.md#migration), especially for shared history files
 and symlinks to personal launcher directories.
+
+After installation, open a new terminal or follow the installer’s instructions
+to set `PATH` in the current one. Then check all three programs.
 
 ```sh
 command -v taf
@@ -124,7 +129,7 @@ taffish --version
 taffish --help
 ```
 
-A minimal `.taf` file:
+Save this minimal example as `hello.taf`.
 
 ```taf
 <shell>
@@ -137,7 +142,30 @@ Compile it:
 taffish hello.taf
 ```
 
-`taffish` normally prints the generated shell script. Actual execution is usually handled by `taf run` or by a built `taf-*` command.
+`taffish` prints the generated shell script. Look for the `echo` line in the output.
+To run the script, you would normally use `taf run` or a built `taf-*` command.
+
+<a id="compiler-feedback"></a>
+
+### Locate a compiler error
+
+These examples compile only and never read the sample data file. The first
+intentionally omits a required positional argument and should exit with status 1.
+
+```sh
+printf '%s\n' '<shell>' 'cat "::$1::"' | taffish --
+```
+
+In 0.13.1 the diagnostic points to `::$1::` at line 2, column 6. Keep the
+placeholder, pass the path containing a space as one argument and compile again.
+
+```sh
+printf '%s\n' '<shell>' 'cat "::$1::"' | taffish -- 'demo reads.txt'
+```
+
+Look for `cat "demo reads.txt"`. For your own scripts, use the location and
+hints when available to check the source, arguments and generated shell.
+Next, try [passing separate input and output arguments](taf-script-tutorial.en.md#diagnose).
 
 ## `.taf` File Structure
 
@@ -651,6 +679,12 @@ taf info fastqc 0.12.1
 taf install --dry-run fastqc 0.12.1-r1
 ```
 
+If you only know the task, try a [keyword search](taffish-hub.en.md#local-search).
+In 0.13.1, `taf search` also checks metadata from the recommended release.
+Matches and their order may change. For scripts that need a specific release,
+check `version_id` in [`taf info --compact --json`](index-json-spec.en.md#compact-query)
+and pass the returned `selector` to select it again.
+
 Without a version, the package recommendation or command default applies.
 `taf info` and ordinary indexed `taf install` also accept an upstream version.
 They match its exact spelling and select the highest numeric packaging revision
@@ -741,8 +775,13 @@ uses. For clients that support `mcpServers`, replace `command` in this read-only
 ```
 
 Check the mode and tools with `taffish_get_version` and `tools/list`. Read-only connections
-can still read local data. For example, `taffish_list_history` reads only the current user’s history. Check paths and arguments for sensitive information before sharing them. Query `taffish_get_app_interface` for the installed scope and
-full version, then preview with `taffish_plan_invocation`. A preview, eligibility,
+can still read local data. For example, `taffish_list_history` reads only the current user’s history. Obtain permission before reading it and check paths and arguments for sensitive information before sharing them.
+
+If `taffish_search_apps` declares support for `compact`, request short pages from
+the local index. After finding a candidate, check its installed version and scope.
+Use `taffish_get_app_interface` to look up individual parameters for that release.
+Read the full rules before assessing combinations and risks, then preview with
+`taffish_plan_invocation`. A preview, eligibility,
 approval and an actual run are separate states.
 
 - `readonly` allows queries, compilation and previews. Management writes and execution are disabled.
@@ -771,7 +810,7 @@ taf config --user
 taf config path --user
 ```
 
-The GitHub installer skips configuration initialization by default. The Gitee installer tries to create a `china` profile and leaves an existing file intact by default. Run the next command only if the path shown above has no file and you want an explicit GitHub profile.
+The GitHub installer uses built-in defaults or existing settings. By default, the Gitee installer creates a `china` profile if the file is missing. Switching download sites preserves your existing settings. Keeping a valid file can yield `config=skipped`. For `config=warning`, check the path and configuration first. Run the next command only if the path shown above has no file and you want an explicit GitHub profile.
 
 ```sh
 taf config init --user --github
@@ -830,7 +869,7 @@ Useful source-side documents:
 - [Contributing](https://github.com/taffish/taffish/blob/main/CONTRIBUTING.md)
 - [Security Policy](https://github.com/taffish/taffish/blob/main/SECURITY.md)
 
-The 0.13.0 source includes Han Lisp 0.5.1. Prebuilt commands need no separate
+The 0.13.1 source includes Han Lisp 0.5.1. Prebuilt commands need no separate
 Han installation. The macOS release build uses SBCL without core compression;
 a regular Homebrew SBCL build may still need `zstd`. Linux x86-64 release builds
 use LispWorks under separate runtime terms. In addition to glibc 2.17 or later,
@@ -845,7 +884,7 @@ version. Han uses the MIT license; other bundled components retain their own lic
 
 ## TAFFISH App Project Structure
 
-In 0.13.0, `taf new` creates this basic layout:
+In 0.13.1, `taf new my-tool --tool` creates this basic layout.
 
 ```text
 my-tool/

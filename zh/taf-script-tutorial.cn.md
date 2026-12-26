@@ -2,8 +2,7 @@
 
 [English](../en/taf-script-tutorial.en.md) | [中文](taf-script-tutorial.cn.md)
 
-这份教程面向 TAFFISH app 作者，介绍实际编写 `.taf` 脚本时会用到的语法。
-它不是 TAFFISH 编译器源码开发指南。
+先用两行脚本看看 TAFFISH 生成的 Shell。编译前几个例子只需 `taffish` 命令。你还可以在执行前[练习定位并修正一次缺参错误](#diagnose)。
 
 ## 目录
 
@@ -131,7 +130,23 @@ echo "input: ::$1::"
 echo "output: ::$2::"
 ```
 
-保存为 `positions.taf`，用 `taffish positions.taf "one file" "two files"` 预览。去掉最后一项再编译，应提示缺少 `$2`。源码中的双引号能保留普通空格。标量直接插入 shell 文本，含其他特殊字符的值还须核对。
+<a id="diagnose"></a>
+
+### 定位缺少的参数
+
+把上面四行原样保存为 `positions.taf`。先只给输入文件名，观察编译器怎样报告错误。
+
+```sh
+taffish positions.taf "one file"
+```
+
+TAFFISH 0.13.1 提示缺少 `$2`，并指向第 4 行第 15 列的 `::$2::`。保留源码中的占位符，在命令行补上第二个参数，也就是输出文件名。
+
+```sh
+taffish positions.taf "one file" "two files"
+```
+
+检查生成的 Shell 是否包含 `echo "output: two files"`。源码中的引号保留文件名中的空格。标量会直接插入 Shell 文本，其他特殊字符仍需单独核对。这两次调用都只编译示例。
 
 位置参数无需在 `ARGS` 中声明，也没有默认值。若输出文件名需要默认值，可以改用命名选项。
 

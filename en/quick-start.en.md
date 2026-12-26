@@ -2,94 +2,77 @@
 
 [English](quick-start.en.md) | [中文](../zh/quick-start.cn.md)
 
-**For TAFFISH 0.13.0.** Check `taf --version` against the [Core releases](https://github.com/taffish/taffish/releases). If you use 0.12.0, follow the [matching documentation](https://github.com/taffish/taffish-docs/tree/v0.12.0).
+**TAFFISH 0.13.1** · [Upgrade or roll back](#migration) · [Offline install](#local-and-offline-installation) · [Shared servers](system-administration.en.md) · [Contents](#table-of-contents) · Older guides [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/quick-start.en.md) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)
 
-[Install TAFFISH](#install) and check your container setup with a pinned FastQC release. You need no input files or `.taf` script. Already have TAFFISH? Start with [upgrades and rollbacks](#migration).
-
-## Table Of Contents
-
-- [What You Install](#what-you-install)
-- [Install TAFFISH](#install)
-  - [Set your command path](#set-your-command-path)
-  - [Run FastQC for the first time](#run-fastqc-for-the-first-time)
-  - [Run Augustus for the first time](#run-augustus-for-the-first-time)
-  - [Other installation options](#other-installation-options)
-  - [Local and offline installation](#local-and-offline-installation)
-- [Choose User Or System Scope](#choose-user-or-system-scope)
-- [Check The Environment](#check-the-environment)
-- [Update The Hub Index](#update-the-hub-index)
-- [Find Apps](#find-apps)
-- [Install An App](#install-an-app)
-- [Run An Installed App](#run-an-installed-app)
-- [Upgrades and rollbacks](#migration)
-- [Maintain Installed Apps](#maintain-installed-apps)
-- [List, Locate, And Remove Apps](#list-locate-and-remove-apps)
-- [Container Backends](#container-backends)
-- [Runtime Config And Mirrors](#runtime-config-and-mirrors)
-- [Shell Completion And Vim Files](#shell-completion-and-vim-files)
-- [Network Notes](#network-notes)
-- [Explore Flow Routes](#explore-flow-routes)
-- [Where To Read Next](#where-to-read-next)
+[Install TAFFISH](#install) for your account and [run FastQC](#first-run) to check that your container starts. You need no input files or script. If you're already set up, [search by task](#find) or [pin a release for a script](#pin).
 
 ## What You Install
 
-Use `taf` to find and install apps from TAFFISH Hub. Each installed app has
-its own shell command, such as `taf-fastqc`. The installer also provides `taffish`, which compiles `.taf` scripts to shell, and `taffish-mcp` for AI clients. Installing these three core commands does not require a container. To install a Hub App, have Git available. To run this example, use Docker, Podman, or Apptainer.
+Use `taf` to find and install Apps, `taffish` to compile `.taf` scripts to shell, and `taffish-mcp` to connect AI clients. Installing these three commands requires no container.
 
 <a id="install"></a>
 
 ## Install TAFFISH
 
-**Install [TAFFISH 0.13.0](https://github.com/taffish/taffish/releases/tag/v0.13.0) from GitHub or Gitee.** Both examples fetch the installer from the `v0.13.0` tag and request the matching platform package. The `main` branch does not pin a release. If you already have the files, see [local installation](#local-and-offline-installation).
+Use Bash or Zsh with `curl`. Supported platforms are Apple Silicon Macs running macOS 15 or later and x86-64 Linux with glibc 2.17 or later, `tar`, `gzip` and the [required kernel features](troubleshooting.en.md#linux-runtime).
 
-Apple Silicon requires macOS 15 or later. On x86-64 Linux, check for glibc 2.17 or later and the [required kernel features](troubleshooting.en.md#linux-runtime).
+**On Linux, read the [bundled runtime terms](https://github.com/taffish/taffish/blob/v0.13.1/licenses/LISPWORKS-RUNTIME.txt) first.** Under revision 2, installing or using TAFFISH means you accept the terms. The installer displays a notice and continues without prompting. If you disagree, do not install or use TAFFISH.
 
-**On Linux, read the [bundled runtime terms](https://github.com/taffish/taffish/blob/v0.13.0/licenses/LISPWORKS-RUNTIME.txt) first.** Under revision 2 in the 0.13.0 package, installing or using TAFFISH means you accept the terms. The installer displays a notice and continues without prompting. If you disagree, do not install or use TAFFISH.
+**Choose an installation scope.** If you have an existing installation, read the [upgrade steps](#migration) first.
 
-A standard user install also links the [bundled Skill](agent-skill.en.md) into `~/.agents/skills/` and `~/.claude/skills/`. To skip it, add `--no-skill` to the installer command. The installer remembers that choice. In contrast, `--skill-links none` updates the copy, creates no new links this time and cancels a previous opt-out. Both options keep existing links.
+- **Personal install (recommended)** covers your account only and requires no administrator privileges. Run one of the two lines below. Both fetch the script from the `v0.13.1` tag and install the [matching platform package](https://github.com/taffish/taffish/releases/tag/v0.13.1) only after the script downloads successfully.
+- **System-wide install** makes TAFFISH available to everyone on the machine and requires administrator privileges. To install 0.13.1 specifically, follow the [system administrator guide](system-administration.en.md#install-taffish-system-wide). To use the installer from `main`, choose a [system-wide command in the Core repository](https://github.com/taffish/taffish/blob/main/README.md#standard-install).
 
-**GitHub user install.** Run the entire block so the script runs only after a successful download. Add `--dry-run` to preview paths. To require both signatures, install `gpg` and `gpgv` and add `--verify gpg`. The default `auto` requires both sets of hashes but does not guarantee signature verification.
+Even when the core is installed system-wide, `taf` manages your personal Apps by default. Specify `--system` to manage shared Apps. See the [scope examples](#choose-user-or-system-scope).
+
+A standard personal install sets up `PATH` as needed in interactive Bash or Zsh and links the [bundled Skill](agent-skill.en.md) by default. To skip either step, add `--no-modify-path` or `--no-skill` before the final `)`. The installer remembers these choices. Add `--dry-run` to preview the plan after downloading the script.
+
+<a id="github"></a>
+
+**GitHub**
 
 ```sh
-(
-  installer=$(mktemp "${TMPDIR:-/tmp}/taffish-install.XXXXXXXX") || exit 1
-  trap 'rm -f "$installer"' EXIT
-  curl -fsSL -o "$installer" https://raw.githubusercontent.com/taffish/taffish/v0.13.0/install/install-taffish.sh &&
-    sh "$installer" --user --version 0.13.0
-)
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL -o "$f" https://raw.githubusercontent.com/taffish/taffish/v0.13.1/install/install-taffish.sh && sh "$f" --user --version 0.13.1)
 ```
 
-The installer tries GitHub Release assets first. Only an unavailable required file triggers a retry against the same tag’s raw files. A hash, signature or key fingerprint mismatch stops installation. Package signatures do not authenticate the installer. For stricter deployments, verify its origin independently; see the [security model](security-model.en.md).
+<a id="gitee"></a>
+
+**Gitee** is an alternative when GitHub is slow. It uses the China mirror for a new configuration and keeps existing settings by default.
+
+```sh
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL -o "$f" https://gitee.com/taffish-org/taffish/raw/v0.13.1/install/install-taffish.gitee.sh && sh "$f" --user --version 0.13.1)
+```
+
+The default `auto` mode checks both archive and program hashes. To require both signatures, install `gpg` and `gpgv` and add `--verify gpg`. Package signatures do not authenticate the script. For stricter deployments, [verify the script independently](security-model.en.md#installer-and-mirror-behavior).
+
+<a id="path"></a>
 
 ### Set your command path
 
-For a user install, add both the core and app command directories to the current
-shell's `PATH`. The installer does not edit your shell configuration.
+**Open a new terminal** and check the command path and version.
+
+```sh
+command -v taf
+taf --version
+```
+
+A **personal install** should select `$HOME/.local/bin/taf` by default and report `0.13.1`. If you used the default paths and want to keep using the original terminal, run this line and check again.
 
 ```sh
 export PATH="$HOME/.local/bin:$HOME/.local/share/taffish/bin:$PATH"
 ```
 
-This `export` affects the current shell and its child processes; it does not
-save the setting for future terminals. Add the same line to `~/.zshrc` (Zsh)
-or `~/.bashrc` (interactive Bash). For a Bash login shell, put it in
-`~/.bash_profile` instead, or have that file load `~/.bashrc`.
-Open a new terminal and check which versions you are using:
+A **system-wide install** should select `/usr/local/bin/taf` by default. To try FastQC in your account, [add your personal App directory to PATH](system-administration.en.md#mixed-system-and-user-deployments) first. For a custom install, or if you skipped automatic setup, [set the paths manually](troubleshooting.en.md#path) as the installer suggests.
 
-```sh
-command -v taf
-command -v taffish
-command -v taffish-mcp
-taf --version
-taffish --version
-taffish-mcp --version
-```
+If the only warning is `update=warning`, the core is installed. Check the network. For a personal install, retry `taf update --user` below. For a system-wide install, an administrator retries `sudo taf update --system`. See [post-install warnings](troubleshooting.en.md#post-install) for other cases.
 
-With default user paths, all three commands should be in `$HOME/.local/bin` and report `0.13.0`. If the paths or build identity are unclear, [check the receipt](troubleshooting.en.md#receipt).
+<a id="first-run"></a>
 
 ### Run FastQC for the first time
 
-Create any missing personal directories, then refresh the index online and install a specific release. This also sets up a personal Apptainer cache for new users of a system-wide Core installation. If `taf list --user` already shows this release, skip the install line. The last line starts a container and may need to download its image. Run it as a regular user from a project directory. By default, the container also [mounts your home directory](security-model.en.md#container-runtime-boundaries).
+Have Git, network access and a working Docker, Podman or Apptainer backend ready. Run one line at a time as a regular user from a project directory. Stop if a step fails. The last line starts a container and may download its image on first use. By default, it also [mounts your home directory](security-model.en.md#container-runtime-boundaries).
+
+This example installs FastQC for your account. The first line creates missing personal directories, including the Apptainer cache. The second refreshes your personal index. Skip the corresponding line only if a personal install reported `doctor=ok` or `update=ok`. If `taf list --user` already shows this release, skip the install line.
 
 ```sh
 taf doctor --init --user
@@ -100,6 +83,8 @@ taf-fastqc-v0.12.1-r1 -- --version
 
 Expect `FastQC v0.12.1`. Here `0.12.1` identifies the upstream version and `r1` the packaging revision. The first `--` passes `--version` to the tool in the container. For the wrapper version, run `taf-fastqc-v0.12.1-r1 --version`.
 
+If the last step fails, check the launcher with `taf-fastqc-v0.12.1-r1 --version`. If you see the wrapper version, check the [container backend](#container-backends) and [image download](troubleshooting.en.md#ghcr-image-pull-fails). If the command is missing, start with [paths and scope](troubleshooting.en.md#path).
+
 **Preview a command with an input file.** You can read the wrapper help and preview a run on `reads.fq.gz` even when this release has no structured parameter help.
 
 ```sh
@@ -108,6 +93,19 @@ taf-fastqc-v0.12.1-r1 --compile fastqc reads.fq.gz
 ```
 
 Check the image tag, mounts and input path in the generated script. `--compile` prints the script without pulling an image or checking the data. For a walkthrough of version-specific parameters, see the [Scanpy example](app-interfaces.en.md).
+
+## Table Of Contents
+
+| Task | Steps |
+| --- | --- |
+| Get started | [Three commands](#what-you-install) · [Install](#install) · [Set paths](#path) · [Run FastQC](#first-run) |
+| Try other installation options | [Run Augustus](#run-augustus-for-the-first-time) · [Other options](#other-installation-options) · [Offline install](#local-and-offline-installation) · [Choose scope](#choose-user-or-system-scope) |
+| Find and use a tool | [Check the environment](#check-the-environment) · [Update the index](#update-the-hub-index) · [Search by task](#find) · [Select and install](#pin) · [Run](#run-an-installed-app) |
+| Manage versions | [Upgrade or roll back the core](#migration) · [Maintain Apps](#maintain-installed-apps) · [List, locate and remove](#list-locate-and-remove-apps) |
+| Configure the environment | [Containers](#container-backends) · [Configuration and mirrors](#runtime-config-and-mirrors) · [Completion and Vim](#shell-completion-and-vim-files) · [Network](#network-notes) |
+| Explore further | [Find Flows](#explore-flow-routes) · [Read next](#where-to-read-next) |
+
+## More installation and usage examples
 
 ### Run Augustus for the first time
 
@@ -151,18 +149,7 @@ On shared servers, follow the [administrator guide](system-administration.en.md)
 
 With Apptainer, a shared launcher does not mean the image is cached. A writable cache location is needed only when neither the system nor the personal cache contains a matching SIF. See [Apptainer SIF cache permissions](troubleshooting.en.md#apptainer-says-no-writable-apptainer-image-directory-found).
 
-**Gitee user install.** If GitHub is hard to reach, use this block instead. The Gitee installer initializes the China mirror profile if no config exists. To replace an existing config, back it up first and then add `--force-config`.
-
-```sh
-(
-  installer=$(mktemp "${TMPDIR:-/tmp}/taffish-install.XXXXXXXX") || exit 1
-  trap 'rm -f "$installer"' EXIT
-  curl -fsSL -o "$installer" https://gitee.com/taffish-org/taffish/raw/v0.13.0/install/install-taffish.gitee.sh &&
-    sh "$installer" --user --version 0.13.0
-)
-```
-
-For **0.11.0 only**, if Gitee returns HTTP 403 for a macOS Apple Silicon binary
+**For 0.11.0 only.** On Apple Silicon this release requires [Homebrew's `zstd`](troubleshooting.en.md#taffish-cannot-find-runtime-libraries-on-macos). If Gitee returns HTTP 403 for a macOS Apple Silicon binary
 when you are not signed in, download the [v0.11.0 archive](https://gitee.com/taffish-org/taffish/repository/archive/v0.11.0.tar.gz)
 as `taffish-v0.11.0.tar.gz` and the [matching installer](https://gitee.com/taffish-org/taffish/raw/v0.11.0/install/install-taffish.gitee.sh)
 into the same directory. With GPG available, run:
@@ -171,35 +158,35 @@ into the same directory. With GPG available, run:
 sh install-taffish.gitee.sh --user --archive taffish-v0.11.0.tar.gz --verify gpg
 ```
 
-After a user install, return to [Set your command path](#set-your-command-path).
+Check that `"$HOME/.local/bin/taf" --version` reports `0.11.0`, then follow the [0.11.0 guide](https://github.com/taffish/taffish-docs/blob/v0.11.0/en/quick-start.en.md).
 
 <a id="install-a-local-0120-candidate"></a>
 
 ### Local and offline installation
 
-Both 0.13.0 packages include Han Lisp 0.5.1 and their runtime. No separate Lisp installation or compiler is required.
+Both 0.13.1 packages include Han Lisp 0.5.1 and their runtime. No separate Lisp installation or compiler is required.
 
 | Platform | Complete package | Extraction tool |
 | --- | --- | --- |
-| Apple Silicon, macOS 15 or later | `taffish-0.13.0-darwin-arm64.tar.xz` | System `/usr/bin/tar` |
-| x86-64 Linux, glibc 2.17+ and required kernel features | `taffish-0.13.0-linux-amd64.tar.gz` | `tar` and `gzip` |
+| Apple Silicon, macOS 15 or later | `taffish-0.13.1-darwin-arm64.tar.xz` | System `/usr/bin/tar` |
+| x86-64 Linux, glibc 2.17+ and required kernel features | `taffish-0.13.1-linux-amd64.tar.gz` | `tar` and `gzip` |
 
 The macOS package no longer needs Homebrew or `zstd`. When upgrading from
 0.11.0, keep `zstd` until the upgrade finishes. Without a receipt, the installer may run the old commands to identify them. macOS may block programs from a browser download even after verification. For offline deployment, download via `curl` on a trusted host and transfer the files.
 
-Obtain the matching 0.13.0 installer and complete package through a trusted channel. Put `install-taffish.sh`, the package, `ARCHIVE-SHA256SUMS`,
+Obtain the matching 0.13.1 installer and complete package through a trusted channel. Put `install-taffish.sh`, the package, `ARCHIVE-SHA256SUMS`,
 `ARCHIVE-SHA256SUMS.asc`, and `TAFFISH-RELEASE-KEY.asc` in one directory.
 With `gpg` and `gpgv` available, run from that directory:
 
 ```sh
-sh install-taffish.sh --local --version 0.13.0 --user --verify gpg
+sh install-taffish.sh --local --version 0.13.1 --user --verify gpg
 ```
 
 `--local` selects the host's package without downloading it and skips the
 post-install index update. `--verify gpg` requires valid signatures for the
 archive and program manifests, then checks their hashes before extraction and
 installation respectively. It does not authenticate the installer script itself.
-After installation, set your `PATH` and explicitly run `taf update --user`
+After installation, check your `PATH` and explicitly run `taf update --user`
 when you want to obtain the Hub index.
 
 To read the license before installing, append `--show-runtime-license` to the command above. The installer verifies the files, displays the terms and exits without installing the programs. Older Linux packages may require explicit acceptance. See the [administrator guide](system-administration.en.md#local-installation-and-runtime-terms).
@@ -270,14 +257,19 @@ taf update --url INDEX_URL
 
 `TAFFISH_INDEX_URL` can also override the default URL.
 
+<a id="find"></a>
+
 ## Find Apps
 
-Search:
+If you don't know the tool's name, search by task. The first line shows up to three matches. Then try looking up tools by name.
 
 ```sh
+taf search 'quality control' --compact --limit 3
 taf search augustus
 taf search blast
 ```
+
+Starting in 0.13.1, `taf search` also checks the recommended release's summary, description, keywords and categories, among other fields. All supplied keywords must match. Add `--json` to the first line to see which metadata matched in `matched_fields`. Results depend on the local index. Check your selection before scripting it and use `taf info` to find older releases.
 
 Show app information:
 
@@ -298,6 +290,8 @@ List locally installed apps:
 taf list
 ```
 
+<a id="pin"></a>
+
 ## Install An App
 
 Compare three selection rules without installing anything. Skip the last line if you already have `gget 0.30.8-r1` in your user scope:
@@ -314,7 +308,15 @@ taf install --dry-run gget 0.30.8-r1
 | `gget 0.30.8` | Consider only records with that exact upstream version. Given `r1` and `r2`, this selects `0.30.8-r2` even if the recommended release is `0.30.9-r1`. |
 | `gget 0.30.8-r1` | Pin the first packaging revision. To repeat an analysis, use the full ID from its record. |
 
-`taf info` and ordinary indexed `taf install` accept an upstream version alone, including a prerelease. Spelling must match exactly. Revision numbers compare numerically (`r10` beats `r2`). A missing match is an error. Use full IDs when specifying versions for local lookups, repairs, removals, dependencies and MCP.
+`taf info` and ordinary indexed `taf install` accept an upstream version alone, including a prerelease. Spelling must match exactly. Revision numbers compare numerically (`r10` beats `r2`). A missing match is an error. Specify the full release for local lookups, repairs, removals, dependencies and MCP. See the [selection rules](index-json-spec.en.md#select-release) for examples.
+
+**Keep the selection for your script.** In 0.13.1, the compact result includes both the selected release and an argument you can reuse.
+
+```sh
+taf info gget 0.30.8 --compact --json
+```
+
+Given the three releases above, `latest` might be `0.30.9-r1` while the selected `version_id` is `0.30.8-r2`. Record `version_id` exactly in your analysis notes. To select the same release again, pass the returned `selector`. For this example, check with `taf info gget 0.30.8-r2`. IDs beginning with a lowercase `v` or a hyphen need an extra prefix, so copy `selector` directly. Omitting `--compact` keeps the existing JSON format. [Compact query fields](index-json-spec.en.md#compact-query)
 
 The commands below are alternatives to the install step in [Run Augustus for the first time](#run-augustus-for-the-first-time). Pick one. Skip these examples if you already have the target release. For a new installation, add `--dry-run` after `install` to preview your choice and remove it only after reviewing the plan.
 
@@ -392,14 +394,16 @@ that command, which may differ from the index recommendation.
 
 ## Upgrades and rollbacks
 
-1. Before moving to or from 0.13.0, stop all writers to each shared history file. `taf history --path` reports only the default; check each wrapper’s `TAF_HISTORY_FILE` separately. Back up the files and check the lock paths formed by appending `.lock` (e.g. `history.jsonl.lock`). For names containing brackets or backslashes, preserve any escaped copies as well. Do not delete locks on timeout.
+**Upgrading from 0.13.0 to 0.13.1?** Use the target release's installer. The original 0.13.0 script only recognizes the Skill bundled with 0.13.0. The new installer preserves existing configuration by default and updates `PATH` as needed for standard personal installs. Add `--no-modify-path` if you manage startup files yourself. These steps update the core and its supporting files. [Maintain installed Apps separately](#maintain-installed-apps).
+
+1. Before upgrading or rolling back, stop all writers to each shared history file. `taf history --path` reports only the default; check each wrapper’s `TAF_HISTORY_FILE` separately. Back up the files and check the lock paths formed by appending `.lock` (e.g. `history.jsonl.lock`). For names containing brackets or backslashes, preserve any escaped copies as well. Do not delete locks on timeout.
 2. If a 0.12.0 user home’s `bin` links outside that home, create a dedicated directory inside the home outside managed data directories. Copy only the regular versioned and default launchers listed by your `<home>/apps/<package>/<version-id>/install.json` records, preserving execute bits. Repoint the link and test both names before retiring the originals.
 3. Use the target version’s [installer](#install) with the original scope and paths. Preview with `--dry-run`, then omit it to apply. For offline upgrades use `--local --verify gpg`. Check all three paths, versions and [receipt hashes](troubleshooting.en.md#receipt).
-4. With the 0.13.0 installer, repeat your preferred `--skill-links` mode each time, or omit all Skill options to keep a saved opt-out. Refresh the [Skill](agent-skill.en.md) and reconnect each MCP client. Check the loaded copy and mode. Do not pass Skill options to older installers on rollback. Existing links may still start the older server.
+4. With the 0.13.1 installer, pass `--skill-links none` each time to update the copy without creating new links. This cancels a previous opt-out. Omit all Skill options to keep a saved `--no-skill` preference. Both choices preserve existing links. Refresh the [Skill](agent-skill.en.md) and reconnect each MCP client. Check the loaded copy and mode. Omit Skill options when rolling back to a pre-0.13 installer. Existing links may still start the older server.
 
 ## Maintain Installed Apps
 
-Neither `taf update` nor `taf upgrade` upgrades the core or the Skill. After `taf update`, compare software and [parameter help](app-interfaces.en.md) separately with `taf outdated --json`. Preview help alone with `taf upgrade --interfaces APP VERSION-ID` for one full version or `taf upgrade --interfaces --all-installed`. Add `--yes` only after review. A working App need not have parameter help.
+Neither `taf update` nor `taf upgrade` upgrades the core or the Skill. After `taf update`, compare software and [parameter help](app-interfaces.en.md) separately with `taf outdated --json`. Preview help alone with `taf upgrade --interfaces APP SELECTOR` for [one exact release](#pin) or `taf upgrade --interfaces --all-installed`. Add `--yes` only after review. A working App need not have parameter help.
 
 Install every indexed app as a preview first:
 
@@ -574,7 +578,7 @@ taf config --user
 taf config path --user
 ```
 
-The GitHub installer skips configuration initialization by default. The Gitee installer tries to create a `china` profile and leaves an existing file intact by default. Run the next command only if the path shown above has no file and you want an explicit GitHub profile.
+The GitHub installer skips configuration initialization by default. The Gitee installer creates a `china` profile if the file is missing. Switching download sites keeps your existing configuration. If the index URL differs from what you expect, check `TAFFISH_INDEX_URL`. Run the next command only if the path shown above has no file and you want an explicit GitHub profile.
 
 ```sh
 taf config init --user --github

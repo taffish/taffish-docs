@@ -7,7 +7,7 @@
 ## Table of contents
 
 - [Search and choose a release](#choose) · [Find a use, option or original help](#guide) · [Draft and copy a command](#draft)
-- [Keep a reproduction record](#record) · [Flow portals and example reports](#flow-portals) · [Find and install an App](#find-and-install-an-app)
+- [Keep a reproduction record](#record) · [Flow portals and example reports](#flow-portals) · [Search by task](#local-search) · [Find and install an App](#find-and-install-an-app)
 - [Public resources for AI](#ai) · [From publication to inclusion](#publication) · [Mirrors and internal sources](#mirror-and-internal-source-support)
 
 <a id="why-hub-exists"></a>
@@ -76,18 +76,37 @@ The [RNA-seq Flow Family](https://taffish.github.io/rnaseq-flows/) explains how 
 
 ## Find and install an App
 
-Follow [Quick start](quick-start.en.md) to install TAFFISH, set up your command path and prepare a container backend. These examples use Core 0.13.0 with user scope. Check `taf --version` first. Refreshing the index and installing from public repositories require network access; installation also requires Git.
+Follow [Quick start](quick-start.en.md) to install TAFFISH and check `taf --version`.
+These examples use 0.13.1 in user scope. Refreshing the index and installing from
+public repositories require network access. Installation also requires Git.
+You need a container backend only when you run FastQC.
 
-If FastQC `0.12.1-r1` is already installed in your user scope, skip the `taf install` lines in both examples and check the installed version.
+<a id="local-search"></a>
+
+### Search by task
+
+For example, if you need quality control but have no particular tool in mind, try a local search.
 
 ```sh
 taf update --user
+taf search "quality control" --limit 3 --compact --json
+```
+
+`taf update` refreshes the index and tries to verify the catalog manifest, leaving installed Apps unchanged. With a cached index, the second line works offline. All terms must match, possibly in different fields. Use `summary` and `matched_fields` to check the intended data and use. Results change with the index. The first match may be unsuitable for your data.
+
+Starting with 0.13.1, `taf search` also checks summaries, keywords and categories on the recommended release of each package. Check specific options in the [release guide](#guide) or [local parameter help](app-interfaces.en.md). On [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/taffish-hub.en.md), search by task on the website first, then look up the package or command name locally.
+
+### Look up a known tool and release
+
+For FastQC, run `taf update --user` first if you have no cached index. If `0.12.1-r1` is already installed in your user scope, skip the `taf install` lines in both examples and check the installed version.
+
+```sh
 taf search --user fastqc
 taf info --user fastqc 0.12.1-r1
 taf install --user --dry-run fastqc 0.12.1-r1
 ```
 
-`taf update` refreshes the selected index cache and tries to verify the catalog manifest, leaving installed Apps unchanged. `taf search` matches fields such as package names, commands and repositories in that cache. Use the website to search by use case, option or category. Even offline, `taf list --online --json` shows each cached package’s `versions` and recommended `latest_version_id`.
+Even offline, `taf list --online --json` shows each cached package’s `versions` and recommended `latest_version_id`. In scripts, use [`taf info --compact --json`](index-json-spec.en.md#compact-query) to distinguish the recommendation, the selected release and the argument that selects it again.
 
 `taf info` reads release records in the index. For this query and a regular indexed install, specifying just `0.12.1` selects the highest indexed packaging revision for that software version. To pin `-r1`, include it in both the preview and the installation. After reviewing the plan, you can install the release, check the local launcher and query the upstream version.
 
@@ -131,7 +150,7 @@ Use only public terms in network queries. Back on the local machine, use the CLI
 
 1. **App repositories** publish `v<version>-r<release>` tags and build container images in their own workflows. Publication does not guarantee inclusion.
 2. **[TAFFISH Index](https://github.com/taffish/taffish-index)** checks tags, `taffish.toml`, scripts, help and repository identity on a schedule or by manual request. New container releases must also pass image digest, platform and required backend smoke checks. Advisory failures are reported separately. Matching evidence can be reused. If a release is absent, check the [index report](https://github.com/taffish/taffish-index/blob/main/index/reports/latest.json).
-3. **[The Hub website](https://github.com/taffish/taffish.github.io)** pins an index commit and its catalog snapshot, verifies the inputs, generates static pages and AI resources, then deploys through GitHub Pages. The site, public index and local cache may reflect different snapshots. `bindings_verified` confirms declared bindings, not guide coverage for every release.
+3. **[The Hub website](https://github.com/taffish/taffish.github.io)** checks for updates on a schedule and can also receive a refresh request after the Index publishes a new commit. The site pins an index commit and its catalog snapshot, verifies the inputs, generates static pages and AI resources, then deploys through GitHub Pages. The site, public index and local cache may reflect different snapshots. `bindings_verified` confirms declared bindings, not guide coverage for every release.
 4. **[The GitHub organization page](https://github.com/taffish)** links to the projects. Locally, `taf update` reads the index and `taf install` uses the cache. Neither depends on parsing the website.
 
 <a id="index-data-model"></a>

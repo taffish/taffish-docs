@@ -2,7 +2,7 @@
 
 [English](app-developer-guide.en.md) | [中文](../zh/app-developer-guide.cn.md)
 
-This guide follows TAFFISH 0.13.0 from scaffolding to post-release checks. Check your local version with `taf --version`.
+This guide follows TAFFISH 0.13.1 from scaffolding to post-release checks. Check your local version with `taf --version`.
 
 Local development does not require membership in the official organization. Replace the example `taffish` repository and image addresses with ones you control. Contact the maintainers for official Hub review; pushing a tag to your own repository does not list the app in the official Hub.
 

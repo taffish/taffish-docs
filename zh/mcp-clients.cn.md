@@ -2,7 +2,7 @@
 
 [English](../en/mcp-clients.en.md) | [中文](mcp-clients.cn.md)
 
-本页说明如何为 TAFFISH 0.13.0 注册本机**只读连接**。免注册方式见[随包 Skill](agent-skill.cn.md)，管理操作和逐项批准执行见 [MCP 模式](taffish-mcp.cn.md)。
+本页说明如何为 TAFFISH 0.13.1 注册本机**只读连接**。免注册方式见[随包 Skill](agent-skill.cn.md)，管理操作和逐项批准执行见 [MCP 模式](taffish-mcp.cn.md)。使用 0.13.0 请看[对应指南](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/mcp-clients.cn.md)。
 
 ## 目录
 
@@ -84,6 +84,16 @@ claude mcp list
 2. 核对 `identity.executable`。若有摘要，比较 `identity.startup_sha256`、`identity.disk_sha256` 和 `identity.receipt_mcp_sha256`。`null` 表示未知。若 `startup_file_unchanged` 或 `same_bytes` 为假，重启服务并[核实安装收据](troubleshooting.cn.md#receipt)。
 3. 确认 `mode=readonly`、`management_enabled=false` 和 `execution_enabled=false`。在 `tools/list` 中应能找到 `taffish_plan_install`，看不到 `taffish_install_app` 和 `taffish_start_approved_run`。模式缺失或工具不符时先停用这条连接。
 4. 请助手用这条连接核对环境和配置路径，不做改动。将 `taffish_check_environment` 和 `taffish_get_config_paths` 的结果与终端对照。
+
+<a id="first-query"></a>
+
+### 试一次离线查询
+
+> 只用 `taffish_read` 查询内置帮助。告诉我如何表示第一个必填位置参数，引用你查到的章节。不要更新索引、安装或运行 App。
+
+让助手用 `taffish_get_help` 查询 `topic=arguments`。采用从 1 开始的编号时，应能找到 `::$1::`。这一步无需安装任何 App，能验证客户端已接入本机帮助。若本机构建没有指定章节，按[主题翻页](taffish-mcp.cn.md#资源)。
+
+想查 App 时，先看该连接提供的工具声明。支持 `compact` 时可以[按用途查找](taffish-mcp.cn.md#find-apps)。遇到旧服务，请省略未声明的字段。
 
 ## 故障排查
 

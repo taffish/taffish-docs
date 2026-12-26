@@ -330,7 +330,7 @@ Avoid overriding global thread counts, temporary directories or language-specifi
 
 ## GitHub Actions
 
-In TAFFISH 0.13.0, `taf new my-tool --tool --docker` generates the app repository’s image workflow. It validates the source and manifest, builds each declared `linux/amd64` or `linux/arm64` image on a matching native runner with a separate cache, then publishes the versioned manifest from verified platform results. A manual dispatch can rebuild one platform. Publishing the manifest still requires images for all declared platforms from the same commit. Older app tags keep the workflow they shipped with; do not infer their runner from the current scaffold.
+In TAFFISH 0.13.1, `taf new my-tool --tool --docker` generates the app repository’s image workflow. It validates the source and manifest, builds each declared `linux/amd64` or `linux/arm64` image on a matching native runner with a separate cache, then publishes the versioned manifest from verified platform results. A manual dispatch can rebuild one platform. Publishing the manifest still requires images for all declared platforms from the same commit. Older app tags keep the workflow they shipped with; do not infer their runner from the current scaffold.
 
 The app Action owns the image build and push. The Index independently inspects the published image and applies its required and advisory smoke policies; creating a tag alone does not prove either stage passed.
 

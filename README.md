@@ -1,91 +1,65 @@
 # TAFFISH Documentation
 
-[English](README.md) | [中文](README.cn.md)
+[English](README.md) · [中文](README.cn.md) · [Browse the Hub](https://taffish.github.io/en/) · [Core repository](https://github.com/taffish/taffish)
 
-TAFFISH packages bioinformatics tools and lightweight workflows as commands. Find a release on the Hub, install it with `taf`, then use its versioned command in a terminal or script.
+Use versioned bioinformatics tools and lightweight workflows in your existing scripts. New to TAFFISH? We recommend [installing it for your account and trying FastQC](en/quick-start.en.md#install). A personal install requires no administrator privileges. Already set up? [Find a tool by task](en/quick-start.en.md#find) or [pin a release in your script](en/quick-start.en.md#pin).
 
-**[Browse the Hub](https://taffish.github.io/en/)** · [Install and run an App](en/quick-start.en.md) · [Look up version-specific help](en/app-interfaces.en.md) · [Work with an AI assistant](en/agent-skill.en.md)
+For a **system-wide install**, an administrator can follow the [Core installation instructions](https://github.com/taffish/taffish/blob/main/README.md#standard-install) or the [system administrator guide](en/system-administration.en.md#install-taffish-system-wide). The core is available to everyone on the machine, but `taf` still manages your personal Apps by default. Specify `--system` to manage shared Apps.
 
-> **TAFFISH 0.13.0** · Check `taf --version` and download the [0.13.0 package for your platform](https://github.com/taffish/taffish/releases/tag/v0.13.0). For older installations, see the [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0) or [0.11.0](https://github.com/taffish/taffish-docs/tree/v0.11.0) docs.
+These guides cover **TAFFISH 0.13.1**. Check your installation with `taf --version`. [Upgrade or roll back](en/quick-start.en.md#migration) · [Core releases](https://github.com/taffish/taffish/releases) · Previous guides [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0) / [0.11.0](https://github.com/taffish/taffish-docs/tree/v0.11.0)
 
 <a id="table-of-contents"></a>
 
 ## Recommended Reading Paths
 
-| I want to… | Start here | Next, if needed |
+| What would you like to do? | Start here | Check your result |
 | --- | --- | --- |
-| Use an existing app | [Quick Start](en/quick-start.en.md) | [Troubleshooting](en/troubleshooting.en.md) if a command fails |
-| Upgrade or roll back | [Migration steps](en/quick-start.en.md#migration) | [Installer receipts and Skill problems](en/troubleshooting.en.md#receipt) |
-| Pin a release in a script | [Choose a version and packaging revision](en/quick-start.en.md#install-an-app) | [How the Index resolves versions](en/index-json-spec.en.md) |
-| Inspect or update parameter help | [App interfaces](en/app-interfaces.en.md) | [Index bindings](en/index-json-spec.en.md#interface-source) |
-| Check an analysis with AI | [Bundled Skill](en/agent-skill.en.md) | [Local MCP](en/taffish-mcp.en.md) · [Client setup](en/mcp-clients.en.md) |
-| Set up a shared server or HPC system | [System Administration](en/system-administration.en.md) | [Security Model](en/security-model.en.md) for trust decisions |
-| Find a Flow for an analysis | [TAFFISH Flow Portal](https://taffish.github.io/en/flows/) | [RNA-seq example and reports](#flow-portal-and-complete-example) |
-| Learn the `.taf` language | [TAF Script Tutorial](en/taf-script-tutorial.en.md) | [What Is TAFFISH?](en/taffish.en.md) for syntax and CLI details |
-| Write a tool app | [App Developer Guide](en/app-developer-guide.en.md) | [`taffish.toml` Specification](en/taffish-toml-spec.en.md) for manifest fields |
-| Package a tool that runs in a container | [App Developer Guide](en/app-developer-guide.en.md) | [Containerized App Best Practices](en/container-apps.en.md) for images, mounts, and smoke tests |
-| Prepare an app for the official Hub | [Official taf-app Curation Guide](en/taf-app-curation-guide.en.md) | [Augustus](https://github.com/taffish/augustus) as a worked example |
-| Combine tools into a Flow | [Flow and Dependencies](en/flow-dependencies.en.md) | [Flow Developer Guide](en/taf-flow-developer-guide.en.md), then the [pre-publication checklist](en/taf-flow-curation-checklist.en.md) |
-| Understand how an app gets into the index | [What Is TAFFISH Hub?](en/taffish-hub.en.md) | [Index JSON Specification](en/index-json-spec.en.md) for version records and test results |
-| Check what TAFFISH verifies | [Security Model](en/security-model.en.md) | [Index JSON Specification](en/index-json-spec.en.md) for recorded checks |
-| Build or modify TAFFISH itself | [Build From Source](https://github.com/taffish/taffish/blob/main/docs/dev/en/build-from-source.md) | [Source development and contributing](#source-development) |
+| Run your first tool | [Quick Start](en/quick-start.en.md) | [Expected FastQC output](en/quick-start.en.md#first-run) · [Recover from an Index warning](en/troubleshooting.en.md#post-install) |
+| Find, install and reuse an App | [Search by task](en/taffish-hub.en.md#local-search) · [Choose a release](en/index-json-spec.en.md#select-release) | [Look up parameters for that release](en/app-interfaces.en.md) · [Record the exact version](en/index-json-spec.en.md#compact-query) |
+| Write a script or package a tool | [Write your first TAF script](en/taf-script-tutorial.en.md) · [Create an App](en/app-developer-guide.en.md) | [Fix a compiler error](en/taf-script-tutorial.en.md#diagnose) · [Review Flow dependencies](en/flow-dependencies.en.md) |
+| Review an analysis with AI | [Use the bundled Skill](en/agent-skill.en.md) · [Connect a local MCP server](en/mcp-clients.en.md) | [Check a draft](en/agent-skill.en.md#check-draft) · [Verify a complete command preview](en/taffish-mcp.en.md#shell-pages) |
+| Deploy and maintain | [Shared servers and HPC](en/system-administration.en.md) · [Security model](en/security-model.en.md) | [Inspect installation receipts](en/troubleshooting.en.md#receipt) · [Troubleshoot by symptom](en/troubleshooting.en.md) |
 
 ## Flow Portal and Complete Example
 
-The [Flow Portal](https://taffish.github.io/en/flows/) lists official Flow families. For a worked example, follow the [RNA-seq Flow Family](https://taffish.github.io/rnaseq-flows/) from reference preparation to the final report. It shows how versioned shell commands fit together; you can also call those commands from an existing workflow engine. Open the [yeast report](https://taffish.github.io/rnaseq-flows/examples/yeast-standard-report/04_reports/rnaseq_report.html) alongside the [interpretation guide](https://taffish.github.io/rnaseq-flows/examples/yeast-standard-report/04_reports/report_interpretation.html) to read the results.
+To see how individual commands fit together, open the [Flow Portal](https://taffish.github.io/en/flows/) and follow the [RNA-seq Flow Family](https://taffish.github.io/rnaseq-flows/) from reference preparation to reporting. Compare the [yeast report](https://taffish.github.io/rnaseq-flows/examples/yeast-standard-report/04_reports/rnaseq_report.html) with its [interpretation guide](https://taffish.github.io/rnaseq-flows/examples/yeast-standard-report/04_reports/report_interpretation.html) to identify the inputs, settings and results to share with a colleague.
 
 <a id="how-the-documents-overlap"></a>
 
 ## Document Roles
 
-Use a tutorial to try an example, a guide to carry out a task, and a specification to look up an exact field.
+<a id="core-concepts"></a>
+<a id="user-guides"></a>
 
-### Core Concepts
+- **Understand a command.** [What Is TAFFISH?](en/taffish.en.md) covers scripts, commands and containers. The [Hub guide](en/taffish-hub.en.md) follows an App from release to indexing. For local checks, see [App interfaces](en/app-interfaces.en.md) and the [MCP guide](en/taffish-mcp.en.md).
 
-- [What Is TAFFISH?](en/taffish.en.md) explains how a `.taf` script becomes a shell command, how it handles arguments and containers, and where [MCP fits](en/taffish.en.md#mcp--ai-integration).
-- [What Is TAFFISH Hub?](en/taffish-hub.en.md) follows an app from its GitHub release through index checks to the version a user can install.
+<a id="developer-guides"></a>
 
-### User Guides
+- **Prepare a tool or Flow.** See [containerized Apps](en/container-apps.en.md) and the [App curation guide](en/taf-app-curation-guide.en.md). Use the [Flow developer guide](en/taf-flow-developer-guide.en.md) to design inputs, outputs and reports, then go through the [release checklist](en/taf-flow-curation-checklist.en.md).
 
-- [Quick Start](en/quick-start.en.md): install and run FastQC. Return here to install a private or local app with `taf install --from`, check for updates with `taf outdated`, or manage installed versions with `taf upgrade` and `taf prune`.
-- [System Administration](en/system-administration.en.md): configure shared installs, permissions, shell completion, Vim files, and container policy.
-- [App interfaces](en/app-interfaces.en.md): distinguish a Hub recommendation from the installed version and its active help.
-- [AI assistance](en/agent-skill.en.md): move from public references to local checks. For registered servers, see [client setup](en/mcp-clients.en.md) and [MCP modes](en/taffish-mcp.en.md).
-- [Troubleshooting](en/troubleshooting.en.md): diagnose failures in installation, mirror access, container startup, or the installed app command.
+<a id="specifications"></a>
 
-### Developer Guides
+- **Look up a field.** The [`taffish.toml` specification](en/taffish-toml-spec.en.md) describes what authors supply. The [Index JSON specification](en/index-json-spec.en.md) covers recorded versions, sources and test results.
 
-- [TAF Script Tutorial](en/taf-script-tutorial.en.md): write a `.taf` script and pass arguments to it. The [App Developer Guide](en/app-developer-guide.en.md) takes an app from `taf new` through testing, building, preparing `release.md`, and publishing.
-- [Containerized App Best Practices](en/container-apps.en.md): build the image, declare smoke tests, and check behavior across Docker, Podman, and Apptainer. Use it to distinguish app requirements (`$@[target: args]`) from local backend settings (`TAFFISH_CONTAINER_BACKEND` and options such as `TAFFISH_PODMAN_RUN_ARGS`).
-- [Official taf-app Curation Guide](en/taf-app-curation-guide.en.md): review a Hub app's help, version, smoke tests, and release before submitting it for inclusion.
-- [Flow and Dependencies](en/flow-dependencies.en.md): declare exact dependency versions and call them with `[[taf: ...]]` and `@:` parameter blocks. Use the [Flow Developer Guide](en/taf-flow-developer-guide.en.md) to design inputs, outputs, and provenance; use the [Flow Curation Checklist](en/taf-flow-curation-checklist.en.md) before release.
+<a id="security-model"></a>
 
-### Specifications
-
-- [`taffish.toml` Specification](en/taffish-toml-spec.en.md): look up fields an app author writes, including `[smoke]`, `[meta]`, and `[upstream]`.
-- [Index JSON Specification](en/index-json-spec.en.md): look up what the Hub records for a version, including source identity, container digests, smoke results, and metadata overrides.
-
-### Security Model
-
-The [Security Model](en/security-model.en.md) explains what the installer verifies, how the Hub and `taf install` check releases and `source.commit`, and where trust in mirrors, containers, and MCP clients begins and ends.
+- **Check what to trust.** The [security model](en/security-model.en.md) covers installer checks, container access, MCP connections and user approval.
 
 ## Source Development
 
-The compiler, `taf`, and `taffish-mcp` live in [taffish/taffish](https://github.com/taffish/taffish). Using the official platform packages does not require installing Lisp. To build TAFFISH itself, use the [main-branch build guide](https://github.com/taffish/taffish/blob/main/docs/dev/en/build-from-source.md): it separates the official SBCL/macOS and LispWorks/Linux builds from CCL and ECL development builds and their requirements. The [source-tree developer docs](https://github.com/taffish/taffish/tree/main/docs/dev/en) cover architecture and release engineering; [Contributing](https://github.com/taffish/taffish/blob/main/CONTRIBUTING.md) covers tests and patches. To report a vulnerability privately, follow the [Security Policy](https://github.com/taffish/taffish/blob/main/SECURITY.md).
+The official packages include the Lisp runtime. To work on `taf`, `taffish` or `taffish-mcp`, see [Build From Source](https://github.com/taffish/taffish/blob/main/docs/dev/en/build-from-source.md) and the [developer docs on main](https://github.com/taffish/taffish/tree/main/docs/dev/en). [Contributing](https://github.com/taffish/taffish/blob/main/CONTRIBUTING.md) · [Report a security issue privately](https://github.com/taffish/taffish/blob/main/SECURITY.md)
 
 <a id="status"></a>
 
 ## Online Hub
 
-Browse apps at [taffish.github.io](https://taffish.github.io/en/). The website reads the official index; `taf update` refreshes the local copy used by `taf`. The `taffish` GitHub organization reviews apps for inclusion. To propose an app or request organization membership, contact the maintainers; publishing your own repository does not automatically list it in the official Hub.
+The [website](https://taffish.github.io/en/) displays the official Index. Run `taf update` to refresh your local copy. After publishing your repository, submit the App for review before it can appear on the official Hub. Ask questions or share workflows in [Discussions](https://github.com/taffish/taffish/discussions).
 
 <a id="repository-layout"></a>
 
 ## Documentation Policy
 
-English guides live in `en/` and Chinese guides in `zh/`. Switch languages at the top of each page. These guides cover TAFFISH 0.13.0 and call out differences in older releases. For other versions, check the corresponding release notes and source code.
-
-To check documentation changes offline, run [the checks](tests/check_docs.py) with Python 3.11 or later. `python3 -B tests/check_docs.py` checks local links and example syntax. Add `--bin-dir /path/to/bin` to check compilation and read-only MCP examples with all three commands from the same 0.13.0 build.
+Switch between `en/` and `zh/` at the top of any page. With Python 3.11 or later, run `python3 -B tests/check_docs.py` from this repository’s root to [check links and example syntax offline](tests/check_docs.py). Add `--bin-dir /path/to/bin` to test local searches, compilation, a temporary installation and read-only MCP examples with all three programs from the same 0.13.1 build.
 
 ## License
 

@@ -2,12 +2,13 @@
 
 [English](../en/troubleshooting.en.md) | [中文](troubleshooting.cn.md)
 
-**适用版本为 TAFFISH 0.13.0。** 请用 `taf --version` 核对本机版本，并查阅 [Core 发布页](https://github.com/taffish/taffish/releases)。仍在使用 0.12.0 时，请参阅[对应文档](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
+**适用于 TAFFISH 0.13.1。** 先用 `taf --version` 核对版本。旧版指南见 [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/troubleshooting.cn.md) 及 [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
 
-先检查实际调用的路径、版本和安装范围。安装器、索引、App 和容器各自可能报错，先从失败的那一步查起。
+先定位失败的步骤。安装结束有警告时，先看[安装后汇总](#post-install)。已安装但命令找不到时，核对[路径和范围](#path)。
 
 ## 目录
 
+- [安装后出现警告](#post-install)
 - [找不到 `taf` 或已安装的 App 命令](#找不到-taf-或已安装的-app-命令)
 - [系统级安装看起来是空的](#系统级安装看起来是空的)
 - [安装器拒绝替换或 Skill 未更新](#receipt)
@@ -32,19 +33,46 @@
 - [镜像存在于一个后端但另一个后端找不到](#镜像存在于一个后端但另一个后端找不到)
 - [获取更多上下文](#获取更多上下文)
 
+<a id="post-install"></a>
+
+## 安装后出现警告
+
+先检查安装器退出状态。若返回非零，请停在报错步骤，核对[安装收据和 Skill](#receipt)。看到 `TAFFISH 0.13.1 installed` 且退出码为 0 后，再看安装后各项的汇总。下面是只需重试索引更新的例子。
+
+```text
+post-install: doctor=ok config=skipped update=warning
+```
+
+在这个例子中，核心已装好，目录初始化成功，未重新创建配置，索引更新失败。只需恢复网络，在原数据目录和安装范围内重试索引更新。各项独立报告 `ok`、`skipped` 或 `warning`。
+
+| 看到的状态 | 接下来做什么 |
+| --- | --- |
+| `update=warning` | 核对索引来源和网络，再运行 `taf update --user`。共享安装请管理员用 `sudo taf update --system`。详见[索引更新](#taf-update-失败)。 |
+| `update=skipped` | `--local` 与 `--no-update` 会跳过刷新。需要索引时再联网更新。 |
+| `config=skipped` | 可能保留了已有配置，也可能未要求初始化。用 `taf config --user` 查实际生效的设置。 |
+| `config=warning` | 用 `taf config path --user` 和 `taf config --user` 检查文件类型、权限与内容，先保留原件。 |
+| `doctor=warning` | 运行 `taf doctor --user` 查看目录与权限，缺少目录时用 `taf doctor --init --user` 补建。 |
+
+以上个人命令用于系统安装时改用 `--system`，写入共享目录需相应权限。再次运行安装器时，可加 `--dry-run` 预览选择的范围和路径，加 `--verbose` 查看实际安装的校验和后续命令输出。
+
+<a id="path"></a>
+
 ## 找不到 `taf` 或已安装的 App 命令
 
-默认用户级安装使用 `~/.local/bin` 保存三个核心命令，使用
-`~/.local/share/taffish/bin` 保存 `taf install` 安装的 app。应把两者都加入 `PATH`：
+先打开新终端。标准个人安装会根据 `$SHELL` 按需添加核心命令和 App 目录。若仍找不到且采用默认个人安装路径，请在当前终端试下面一行。
 
 ```sh
 export PATH="$HOME/.local/bin:$HOME/.local/share/taffish/bin:$PATH"
 ```
 
-这会立即对当前 shell 及其子进程生效。若要在新终端中保留设置，先按
-[快速开始](quick-start.cn.md#install)将该行保存到对应的 shell 启动配置文件，再重新打开终端。
+此设置只影响当前 Shell 和子进程。若要持久生效，先检查启动文件中是否已有 `TAFFISH PATH` 段落，避免重复添加。
 
-检查：
+- Zsh 检查 `~/.zshrc`。使用自定义 `ZDOTDIR` 时请手动设置。
+- Bash 检查 `~/.bashrc` 及登录配置。安装器按 `~/.bash_profile`、`~/.bash_login`、`~/.profile` 的顺序取首个已有文件。都没有时，macOS 选第一个，Linux 选最后一个。
+- 标准输出未连接终端或 `CI` 非空时，默认跳过自动设置。系统或自定义安装、未知 Shell、启动文件为符号链接时，请按提示手动设置。
+- `--no-modify-path` 在同一数据目录记住选择，保留已有设置。给标准个人安装器加 `--modify-path` 可重新允许修改。
+
+检查三个路径是否符合预期，确认来源后再核对版本。
 
 ```sh
 command -v taf
@@ -54,6 +82,14 @@ taf --version
 taffish --version
 taffish-mcp --version
 ```
+
+如果仍选中其他版本，请用**目标** `taf` 的完整路径运行 `doctor`。默认个人安装可用下行。
+
+```sh
+"$HOME/.local/bin/taf" doctor --user --json
+```
+
+0.13.1 的 `core_command_path` 警告会列出与收据冲突的核心命令。在 `evidence.conflicts` 中比较 `expected` 和 `actual`，调整 `PATH` 顺序。旧收据没有 `bin_dir` 时可能无警告，仍要核对上面的路径。若 App 使用了旧编译器，还要检查 `TAFFISH` 环境变量。
 
 如果自定义了 `TAFFISH_USER_HOME`，还要加入它的 `bin` 子目录。系统级安装默认把
 核心命令和 app 命令都放在 `/usr/local/bin`；共享命令找不到时运行
@@ -101,7 +137,7 @@ ls -ld "$bin_dir/taf" "$bin_dir/taffish" "$bin_dir/taffish-mcp" "$receipt"
 仅当四行均以 `-` 开头，表明四个文件都存在且是普通文件时，才在同一终端继续。将三个输出摘要按命令名与收据逐一对照。
 
 ```sh
-grep -E '^(scope|version|taf_sha256|taffish_sha256|taffish_mcp_sha256) = ' "$receipt"
+grep -E '^(scope|version|bin_dir|taf_sha256|taffish_sha256|taffish_mcp_sha256) = ' "$receipt"
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum "$bin_dir/taf" "$bin_dir/taffish" "$bin_dir/taffish-mcp"
 else
@@ -113,13 +149,13 @@ fi
 
 ## Linux 上能显示版本却不能查询
 
-0.13.0 的 x86-64 Linux 包内置 Han Lisp 0.5.1 的进程启动模块，不用另装 C 编译器。除 glibc 2.17+ 外，获取安全随机字节需要 `getrandom`；受监督或后台进程还需要支持文件封印的 `memfd_create`、可访问的 `/proc/self/fd` 和加载内嵌模块的权限。内核版本号不足以判断这些能力。
+0.13.1 的 x86-64 Linux 包内置 Han Lisp 0.5.1 的进程启动模块，不用另装 C 编译器。除 glibc 2.17+ 外，获取安全随机字节需要 `getrandom`；受监督或后台进程还需要支持文件封印的 `memfd_create`、可访问的 `/proc/self/fd` 和加载内嵌模块的权限。内核版本号不足以判断这些能力。
 
 用实际账户做一次所需查询或调用预览。含中文路径请使用 UTF-8 环境并核对 `taf config path --user`。在精简镜像中，若 `mktemp` 链接到 BusyBox 导致 `taf run` 创建临时目录失败，可改用独立的 GNU Coreutils 命令。
 
 ## macOS 上 `taffish` 找不到运行库
 
-0.12.0 和 0.13.0 的 Apple Silicon 程序仅链接 macOS 系统库，最低版本为 macOS 15。若提示找不到 `libzstd`，先用 `command -v` 核实是否选中了旧命令或自建程序。
+0.12.0、0.13.0 和 0.13.1 的 Apple Silicon 程序仅链接 macOS 系统库，最低版本为 macOS 15。若提示找不到 `libzstd`，先用 `command -v` 核实是否选中了旧命令或自建程序。
 
 已发布的 0.11.0 Apple Silicon 程序依赖 Homebrew `zstd`。升级完成前请保留它；缺少旧收据时安装器可能需要运行原命令来识别身份。仅针对 0.11.0 可运行：
 
@@ -166,10 +202,6 @@ canonical GitHub 仓库 URL 重写为配置的镜像地址。如果使用内部 
 镜像配置不会自动镜像容器 registry。如果某个 app 使用 GHCR，运行 app 的机器仍然
 需要能访问这个镜像来源。
 
-在线安装最后运行 `taf update` 失败时可能会给出 warning，但不会回滚已经安装的二进制。
-安装器的 `--local` 模式会主动跳过该更新。本地安装后索引缺失或较旧，
-不代表程序安装失败；允许联网后，在所需 scope 主动刷新索引即可。
-
 <a id="app-help"></a>
 
 ## App 能运行但没有参数资料
@@ -185,6 +217,8 @@ taf upgrade --interfaces agat 1.7.0-r1
 
 系统安装每一步都加 `--system`。索引明确没有推荐时，不要靠重装补资料。若提示来源或摘要有误，请保留原件并核对索引来源。普通重复安装不会刷新资料；核对计划后才给最后一条加 `--yes`。详见[参数资料指南](app-interfaces.cn.md)。
 
+若 0.13.0 的 `taf which` 或 `taf doctor` 无法读取带小数的有效参数描述（如部分 BEDTools、BEDOPS 版本），先用 0.13.1 重查同一安装。仍报错时再检查实际来源和摘要。
+
 ## `taf install` 找不到 app
 
 先更新本地 index：
@@ -199,6 +233,8 @@ taf update
 taf search KEYWORD
 taf list --online
 ```
+
+搜索会匹配推荐版本的关键词和分类。若只知道旧版本，请用包名查询 `taf info`，再[固定正确的版本](quick-start.cn.md#pin)。找不到命令时先核对是否选对 `--user` 或 `--system`。
 
 如果某个仓库刚发布，需要等待 `taffish-index` 自动化运行；如果你是 index
 维护者，也可以手动触发 index 自动化。

@@ -2,7 +2,7 @@
 
 [English](../en/taf-flow-developer-guide.en.md) | [中文](taf-flow-developer-guide.cn.md)
 
-本页介绍如何设计、验证和发布官方 Flow。先用[依赖与步骤练习](flow-dependencies.cn.md#基本写法)核对一个子命令，再设计输入、结果、失败处理和可选参数；交付前逐项复核 [Flow Checklist](taf-flow-curation-checklist.cn.md)。以下示例按 Core 0.13.0 编写。官方 Flow 的报告、目录和测试约定不等于编译器自动检查的规则。
+本页介绍如何设计、验证和发布官方 Flow。先用[依赖与步骤练习](flow-dependencies.cn.md#基本写法)核对一个子命令，再设计输入、结果、失败处理和可选参数；交付前逐项复核 [Flow Checklist](taf-flow-curation-checklist.cn.md)。以下示例按 Core 0.13.1 编写。官方 Flow 的报告、目录和测试约定不等于编译器自动检查的规则。
 
 ## 1. Flow 是什么
 
@@ -276,7 +276,7 @@ taf-fastp = "1.4.0-r1"
 [[taf: taf-multiqc-v1.35-r2 multiqc --version]]
 ```
 
-`taf check` 会核对调用和声明，不会改写清单。确认主文件的实际调用后，先保存原清单，再用 `taf build` 同步，复查差异并再次运行 `taf check`。即使命令已是最新，构建也可能移除过时依赖及节内注释。多版本和含 `-v` 的示例见[依赖声明](flow-dependencies.cn.md#依赖声明)。
+`taf check` 会核对调用和声明，不会改写清单。确认主文件的实际调用后，先保存原清单，再用 `taf build` 同步，复查差异并再次运行 `taf check`。即使命令已是最新，构建也可能移除过时依赖及节内注释。多版本和含 `-v` 的示例见[依赖声明](flow-dependencies.cn.md#依赖声明)。 开发时若[混用固定版本和默认命令](flow-dependencies.cn.md#mixed-calls)，发布前还要逐处固定调用版本。
 
 更重要的是，`[[taf: ...]]` 应写在实际执行位置，而不是集中放在文件开头做“声明”。实现 flow 时可以先像写普通 shell 一样写出控制流：
 

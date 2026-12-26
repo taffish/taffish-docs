@@ -2,17 +2,9 @@
 
 [English](../en/taf-app-curation-guide.en.md) | [中文](taf-app-curation-guide.cn.md)
 
-本文面向 TAFFISH Hub 官方维护者，用于把一个通过 `taf new` 创建的 app
-整理成可以发布、可以索引、可以作为后续 app 模板参考的成品。
+本手册供 TAFFISH Hub 维护者检查一个 App 能否发布和收录。新项目从 TAFFISH 0.13.1 的 `taf new` 开始。生成的模板还需补齐元数据、帮助和测试。`augustus` 是早期案例，请以本版模板为准。
 
-这不是 `taffish.toml` 的完整规范，也不是 Dockerfile 教程。更准确地说，它是一份
-curation guide：当你拿到一个 app 目录时，应该检查什么、修改什么、保持什么不动，
-以及怎样判断一个 app 是否足够好。
-
-本手册按 TAFFISH 0.13.0编写。`augustus` 是早期工具案例；新项目以同版 `taf new` 生成物为准，初始模板还不能发布。
-
-本文偏向维护者判断和 checklist。字段语义仍以 [`taffish.toml` 规范](taffish-toml-spec.cn.md)
-为准，容器实现细节仍以 [容器化 app 最佳实践](container-apps.cn.md) 为准。
+查字段用 [`taffish.toml` 规范](taffish-toml-spec.cn.md)，查镜像实现用[容器化 App 最佳实践](container-apps.cn.md)。旧版请参阅 [0.13.0 手册](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/taf-app-curation-guide.cn.md)。
 
 ## 目录
 
@@ -145,8 +137,8 @@ build_platforms = "linux/amd64,linux/arm64"
 [meta]
 domain = "bioinformatics"
 category = "sequence-analysis"
-summary = "Short human-facing description for Hub search and display."
-keywords = ["my-tool", "sequence-analysis"]
+summary = "Report sequence length and GC content for each FASTA record."
+keywords = ["my-tool", "fasta", "sequence-length", "gc-content"]
 
 [upstream]
 name = "My Tool"
@@ -172,7 +164,7 @@ test = ["my-tool --help"]
 - `release` 是 TAFFISH 包装层 release。
 - `[container].image` tag 应与 `<version>-r<release>` 对齐。
 - `[repository].url` 是 TAFFISH app 仓库，不是上游仓库。
-- 建议公开 App 填写可选的 `[meta]`，便于 Hub 检索和展示。本地 `taf search` 不查这些字段，核对收录时可用包名或命令名。
+- 公开 App 建议在 `[meta]` 填写[检索信息](taffish-toml-spec.cn.md#meta)。用一句话说明输入和用途，关键词包含用户会搜索的任务或格式。网页和 0.13.1 的本地 `taf search` 都能利用这些信息。
 - `[upstream]` 描述被包装的软件，不描述 TAFFISH app 自己。
 - 对生信工具，精修阶段应查阅上游文档、论文页面、DOI 或 PubMed，确认 canonical
   citation。推荐填写 `citation` 和 `doi`；如果能确认 PMID，也填写 `pmid`。不要猜测引用元数据。
@@ -529,7 +521,9 @@ taf info my-tool 1.0.0-r1
 taf install --dry-run my-tool 1.0.0-r1
 ```
 
-安装预演通过后，经授权在隔离环境实际安装并调用 `taf-my-tool-v1.0.0-r1`。接口随包或由独立目录提供，以本次索引的选择为准；详见 [App 接口](app-interfaces.cn.md)。
+若本次发布已成为推荐版，可再用 [`taf search gc-content --compact --json`](index-json-spec.cn.md#compact-query) 检查上例中的关键词能否找到该包。搜索仅查看推荐记录和包级字段，其他版本须按完整 ID 核对。
+
+安装预演通过后，经授权在隔离环境实际安装并调用 `taf-my-tool-v1.0.0-r1`。接口随包或由独立目录提供，以本次索引的选择为准。详见 [App 接口](app-interfaces.cn.md)。
 
 如果 index 失败，先区分：
 

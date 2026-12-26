@@ -7,7 +7,7 @@
 ## 目录
 
 - [搜索并选定版本](#choose) · [查用法、参数和原版帮助](#guide) · [试填和复制命令](#draft)
-- [保存复现记录](#record) · [Flow 门户与示例报告](#flow-门户) · [查找并安装 App](#查找并安装-app)
+- [保存复现记录](#record) · [Flow 门户与示例报告](#flow-门户) · [按用途搜索](#local-search) · [查找并安装 App](#查找并安装-app)
 - [给 AI 的公开入口](#ai) · [从发布到收录](#publication) · [镜像与内部来源](#镜像与内部来源支持)
 
 <a id="为什么需要-hub"></a>
@@ -76,18 +76,34 @@
 
 ## 查找并安装 App
 
-先按[快速开始](quick-start.cn.md)安装 TAFFISH，配置命令路径和容器后端。以下命令以 Core 0.13.0 的个人安装范围为例。先用 `taf --version` 核对本机版本；索引刷新和从公开仓库安装需要联网，安装还需要 Git。
+先按[快速开始](quick-start.cn.md)安装 TAFFISH，用 `taf --version` 核对本机版本。以下命令以 0.13.1 的个人范围为例。刷新索引和从公开仓库安装都需要联网，安装还需要 Git。运行 FastQC 才需要容器后端。
 
-若已在个人范围安装 FastQC `0.12.1-r1`，请跳过两段示例中的 `taf install` 行，直接核对已安装的版本。
+<a id="local-search"></a>
+
+### 只知道要做什么时
+
+例如，要做质量控制，但还不知道用哪个工具，可以按用途查本地索引。
 
 ```sh
 taf update --user
+taf search "quality control" --limit 3 --compact --json
+```
+
+`taf update` 刷新索引并尝试核验参数库清单，保留已装 App。已有缓存时可离线运行第二行。搜索词都要命中，可以分散在不同字段里。查看 `summary` 和 `matched_fields`，区分工具适用的数据和用途。结果随索引变化，列表第一项未必适合你的数据。
+
+从 0.13.1 起，`taf search` 也检索包的推荐版本中的摘要、关键词和分类。核对特定版本支持的参数时，请打开[该版指南](#guide)或[本机参数资料](app-interfaces.cn.md)。使用 [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/taffish-hub.cn.md) 时可先在网页按用途搜索，再用包名或命令名查本地索引。
+
+### 知道工具和版本时
+
+以下以 FastQC 为例。若还没有本地缓存，先运行 `taf update --user`。若已在个人范围安装 `0.12.1-r1`，请跳过两段示例中的 `taf install` 行，直接核对已安装的版本。
+
+```sh
 taf search --user fastqc
 taf info --user fastqc 0.12.1-r1
 taf install --user --dry-run fastqc 0.12.1-r1
 ```
 
-`taf update` 刷新所选范围的索引缓存，并尝试核验参数库清单，已装 App 保持原样。`taf search` 在缓存中匹配包名、命令名、仓库等字段。要按用法、参数或分类查找，请用网页。用 `taf list --online --json` 可以离线查看缓存中各包的版本列表 `versions` 和默认推荐 `latest_version_id`。
+用 `taf list --online --json` 可以离线查看缓存中各包的版本列表 `versions` 和默认推荐 `latest_version_id`。在脚本中可用 [`taf info --compact --json`](index-json-spec.cn.md#compact-query) 区分推荐版本、实际选中版本和再次选择所需的参数。
 
 `taf info` 查看索引中的发行记录。查询和普通索引安装时，只写 `0.12.1` 会选择这个软件版本在索引中的最高包装修订。要固定 `-r1`，预演和安装都写全。确认安装计划后，可以安装该版、检查本机启动器，再查询上游软件版本。
 
@@ -131,7 +147,7 @@ taf-fastqc-v0.12.1-r1 -- --version
 
 1. **App 仓库**发布 `v<version>-r<release>` 标签，容器镜像由该仓库自己的工作流构建。发布成功并不等于已被收录。
 2. **[TAFFISH Index](https://github.com/taffish/taffish-index)** 定期或按手动请求检查标签、`taffish.toml`、脚本、帮助与仓库身份。新容器版还需核对镜像摘要和平台，通过必需后端的 smoke 检查。建议性检查失败单列；符合条件的旧证据可复用。未收录时查[索引报告](https://github.com/taffish/taffish-index/blob/main/index/reports/latest.json)。
-3. **[Hub 网页](https://github.com/taffish/taffish.github.io)** 固定索引提交和它指定的参数库快照，验证后生成静态页面与 AI 资料，再通过 GitHub Pages 部署。网页、公开索引和本机缓存可能处于不同时间点。`bindings_verified` 表示已声明的绑定通过核对，不代表每版都有说明。
+3. **[Hub 网页](https://github.com/taffish/taffish.github.io)** 定时检查更新，也能在 Index 发布新提交后接收刷新请求。网站固定索引提交和它指定的参数库快照，验证后生成静态页面与 AI 资料，再通过 GitHub Pages 部署。网页、公开索引和本机缓存可能处于不同时间点。`bindings_verified` 表示已声明的绑定通过核对，不代表每版都有说明。
 4. **[GitHub 组织主页](https://github.com/taffish)** 提供项目入口；本机 `taf update` 读取索引，`taf install` 使用本地缓存，不解析网页。
 
 <a id="index-数据模型"></a>

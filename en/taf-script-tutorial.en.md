@@ -2,8 +2,7 @@
 
 [English](taf-script-tutorial.en.md) | [中文](../zh/taf-script-tutorial.cn.md)
 
-This tutorial teaches the practical `.taf` syntax used by TAFFISH app authors.
-It is not a guide to TAFFISH compiler source code.
+Start with a two-line script and inspect the shell that TAFFISH generates. You only need the `taffish` compiler for the first examples. Use the [diagnostic exercise](#diagnose) to fix a missing argument before you run anything.
 
 ## Table Of Contents
 
@@ -132,7 +131,23 @@ echo "input: ::$1::"
 echo "output: ::$2::"
 ```
 
-Save as `positions.taf` and preview with `taffish positions.taf "one file" "two files"`. Omit the last value and compile again. Expect a missing `$2` error. The quotes in the source preserve ordinary spaces. Scalars go directly into shell text, so check other special characters separately.
+<a id="diagnose"></a>
+
+### Diagnose a missing argument
+
+Save the four lines above as `positions.taf`. Supply just the input name to reproduce the error.
+
+```sh
+taffish positions.taf "one file"
+```
+
+TAFFISH 0.13.1 reports the missing `$2` at line 4, column 15, the start of `::$2::`. Keep the placeholder and supply the output name as a second argument.
+
+```sh
+taffish positions.taf "one file" "two files"
+```
+
+Check that the generated shell contains `echo "output: two files"`. The quotes in the source keep the spaces in each name. Scalar values are inserted as shell text, so check other special characters separately. Both commands only compile the example.
 
 Positional parameters need no `ARGS` declarations and have no defaults. Use a named option if the output filename needs a default.
 

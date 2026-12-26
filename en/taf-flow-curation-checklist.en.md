@@ -39,7 +39,7 @@ Do not publish while any blocker remains.
 
 - [ ] All core bioinformatics commands come from explicit TAFFISH dependencies.
 - [ ] `[dependencies]` uses unquoted base command names and double-quoted full versions. All versions in an array are required. Versions containing `-v` have a unique matching declaration.
-- [ ] Checked actual calls in `[package].main`. After `taf build`, inspected the `taffish.toml` diff for removals and repeated `taf check`. A cache hit does not prove the manifest stayed unchanged.
+- [ ] Checked actual calls in `[package].main`. After `taf build`, inspected the `taffish.toml` diff for removals and repeated `taf check`. A cache hit does not prove the manifest stayed unchanged. Check [mixed calls](flow-dependencies.en.md#mixed-calls) for a remaining unversioned launcher even when the manifest includes an exact version.
 - [ ] `[[taf: ...]]` calls in the main file (by default `src/main.taf`) match `taffish.toml`.
 - [ ] Checked the order of pipes and redirections for each step, including input sources, files subject to truncation and log destinations. For `shell=partial` or `streams=null` in an [MCP step summary](flow-dependencies.en.md#inspect-steps-with-mcp), checked the generated shell and actual results.
 - [ ] `[[taf: ...]]` appears at the real call site where the tool is executed,
@@ -308,7 +308,7 @@ Do not publish if any of these are true:
       exception such as a version probe, dependency anchor, or lightweight
       check.
 - [ ] Dependency versions are not fixed.
-- [ ] For 0.13.0 publication, the selected commit lacks a valid `ready` description for this release or still contains a `template`. Block publication even when `taf check` passes.
+- [ ] When publishing with 0.13.0 or later, the selected commit lacks a valid `ready` description for this release or still contains a `template`. Block publication even when `taf check` passes.
 - [ ] Normal execution must download databases, models, or references.
 - [ ] Large databases or reference genomes are embedded in the flow image.
 - [ ] `<report-dir>/commands.sh`, `<report-dir>/versions.tsv`, or

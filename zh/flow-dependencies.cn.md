@@ -2,7 +2,7 @@
 
 [English](../en/flow-dependencies.en.md) | [中文](flow-dependencies.cn.md)
 
-Flow 的 `[[taf: ...]]` 指出某一步调用哪个命令，`[dependencies]` 则告诉安装器要准备哪个版本。本页用 TAFFISH 0.13.0 演示如何核对二者。输出目录、报告和交付要求见 [Flow 开发者指南](taf-flow-developer-guide.cn.md)。
+Flow 的 `[[taf: ...]]` 指出某一步调用哪个命令，`[dependencies]` 则告诉安装器要准备哪个版本。本页用 TAFFISH 0.13.1 演示如何核对二者。输出目录、报告和交付要求见 [Flow 开发者指南](taf-flow-developer-guide.cn.md)。
 
 ## 目录
 
@@ -249,6 +249,27 @@ taf-align = ["2.0.0-r1", "2.1.0-r1"]
 ```
 
 注意：这表示两个版本都需要安装，不是“任选一个版本”。
+
+<a id="mixed-calls"></a>
+
+### 对比固定版本和默认版本
+
+开发时，你可能想对照某个发行版与当前默认命令。可以在测试用 Flow 的主文件中写入下面两行调用。
+
+```taf
+<taffish>
+[[taf: taf-fastqc-v0.12.1-r1 fastqc --version]] || exit 1
+[[taf: taf-fastqc fastqc --version]]
+```
+
+这里把 `fastqc --version` 交给工具。Flow 编译器已在每个启动器后插入 `--compile`，额外写入的 `--` 会传到 FastQC。请在 `taffish.toml` 中明确列出这两种选择。
+
+```toml
+[dependencies]
+taf-fastqc = ["0.12.1-r1", "latest"]
+```
+
+在 0.13.1 中，按下一节的步骤构建两次，检查两个值都还在。即使交换调用顺序，结果也一样。两条命令可能指向同一版。依赖声明指导安装，生成的 Shell 仍按源码中的命令名调用。复跑指定版本时，请在每个调用点写出完整的启动器名，并核对 `PATH` 实际选中的程序。
 
 ## 依赖同步
 

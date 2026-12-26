@@ -4,7 +4,7 @@
 
 `taffish.toml` is the core metadata file for a TAFFISH app. `taf check`, `taf build`, `taf publish`, `taffish-index`, and TAFFISH Hub all depend on it to understand an app.
 
-This document targets TAFFISH 0.13.0. Start a tool with `taf new my-tool --tool` or a flow with `taf new my-flow --flow`. Project checks, publishing requirements and Hub recommendations differ. Unlisted fields may be ignored.
+This document targets TAFFISH 0.13.1. Start a tool with `taf new my-tool --tool` or a flow with `taf new my-flow --flow`. Project checks, publishing requirements and Hub recommendations differ. Unlisted fields may be ignored. [0.13.0 specification](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/taffish-toml-spec.en.md)
 
 This is the field-level source of truth. For the practical development workflow,
 see the [TAFFISH App Developer Guide](app-developer-guide.en.md). For container
@@ -306,7 +306,7 @@ Current `container` meanings:
 
 ## `[meta]`
 
-Optional. The Hub can use these fields for search, filtering and app details. Local `taf search` matches package names, command names, kinds, versions, repositories and images. It does not search summaries or keywords in `[meta]`.
+Optional. Describe the task and common aliases so people can find the App without knowing its name. The Hub website uses these fields for search, filtering and details. Starting with 0.13.1, `taf search` also checks the [`meta` fields](index-json-spec.en.md#meta) of the recommended release in the local index. After you edit the TOML file, the new description becomes searchable this way once the release is indexed, recommended and available in your refreshed local index.
 
 Recommended app-side form:
 
@@ -332,10 +332,11 @@ For new public releases, app maintainers should keep discovery metadata in
 `taffish.toml`. The official index may use `metadata-overrides.toml` only to
 supplement already published immutable records with index-side display metadata.
 
-`taffish-index` also accepts the richer Hub-side aliases `categories` and
-`description`. `category` is normalized into `categories`, and `summary` is
-normalized into `description`; generated index records keep both forms for
-consumer compatibility.
+`taffish-index` also accepts `categories` and `description`. It maps `category`
+to `categories` and uses `summary` if `description` is missing or blank, keeping both forms for compatibility.
+Use [`taf search sequence-search --compact --json`](index-json-spec.en.md#compact-query) to see
+which metadata fields matched. To check the exact indexed keywords for one release,
+inspect `meta.keywords` in `taf info APP SELECTOR --json`.
 
 ## `[upstream]`
 

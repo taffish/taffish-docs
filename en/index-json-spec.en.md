@@ -2,9 +2,10 @@
 
 [English](index-json-spec.en.md) | [中文](../zh/index-json-spec.cn.md)
 
-TAFFISH Index JSON is the machine-readable data format of TAFFISH Hub.
-`taf update` downloads it, `taf install` reads it, and `taffish.github.io`
-displays it.
+TAFFISH Hub uses the index both to build the website and to distribute software.
+`taf update` retrieves it. `taf info` and `taf install` read the local snapshot in
+the selected scope. This guide covers the TAFFISH 0.13.1 client. For the previous
+version, see the [0.13.0 specification](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/index-json-spec.en.md).
 
 Current schema version:
 
@@ -18,8 +19,10 @@ taffish.index/v1
 - [Top-Level Object](#top-level-object)
 - [`counts`](#counts)
 - [`packages`](#packages)
-- [Version Record](#version-record)
+- [Select a release](#select-release)
+- [Compact queries and repeatable selections](#compact-query)
 - [Parameter help for one release](#interface-source)
+- [Version Record](#version-record)
 - [Meta](#meta)
 - [Metadata Overrides](#metadata-overrides)
 - [Container, Smoke, And Trust](#container-smoke-and-trust)
@@ -58,7 +61,7 @@ belongs to local `taf` config, not to the index schema itself.
 record directly. To resolve catalog bindings in a shard, read `interface_source`
 from the complete index at the same commit.
 
-TAFFISH 0.13.0 accepts a local path, a `file://` URL or HTTP(S) for `taf update`.
+`taf update` accepts a local path, a `file://` URL or HTTP(S).
 It validates the main index, saves a snapshot and replaces `index/current.json`
 in the selected scope. If validation fails, it exits 1 and keeps the previous
 index. If the optional catalog manifest check fails after saving the index,
@@ -165,11 +168,11 @@ Package entry fields:
 | `command.name` | string | Base command name. |
 | `versions` | object | Mapping from version id to version record. |
 
-<a id="interface-source"></a>
+<a id="select-release"></a>
 
-## Parameter help for one release
+## Select a release
 
-Select the software first. In TAFFISH 0.13.0, `taf info` and regular indexed `taf install` (including `--dry-run`) look for a package name, a command name and a versioned launcher name, in that order.
+`taf info` and regular indexed `taf install` (including `--dry-run`) look for a package name, a command name and a versioned launcher name, in that order.
 
 | Query | Release selected |
 | --- | --- |
@@ -180,7 +183,49 @@ Select the software first. In TAFFISH 0.13.0, `taf info` and regular indexed `ta
 
 A version miss has no fallback. Full ID syntax takes precedence. For an upstream version literally named `1-r2`, specify `1-r2-r1` to select its first packaging revision. Upstream matching preserves case and a leading `v`. A full ID passed as a separate argument loses one leading lowercase `v` as a tag prefix. For an index key of `v1.0-r1`, pass `vv1.0-r1`.
 
-If the second argument matches both an upstream version and an independent target, use separate queries or versioned launcher names. Use full IDs when specifying versions for dependencies, local lookups, repair, removal and MCP. A local command alias can point to a different installed version.
+If the second argument matches both an upstream version and an independent target, use separate queries or versioned launcher names. Include the packaging revision when specifying versions for dependencies, local lookups, repair, removal and MCP. A local command alias can point to a different installed version.
+
+<a id="compact-query"></a>
+
+## Compact queries and repeatable selections
+
+Starting with 0.13.1, use `--compact` with `taf search` or `taf info` for a brief text view.
+Add `--json` for the fields below. Omitting `--compact` preserves the existing JSON
+structure. These views affect CLI output only. Index files still use `taffish.index/v1`.
+
+```sh
+taf search "quality control" --limit 3 --compact --json
+taf info gget 0.30.8 --compact --json
+```
+
+| Query | Shape | Fields |
+| --- | --- | --- |
+| `search` | Array, or `[]` for no matches | `name`, `command`, `kind`, `version_id`, `summary`, `matched_fields` |
+| `info` | Object for one target, array for several | `name`, `command`, `kind`, `version_id`, `summary`, `latest`, `selector`, `versions` |
+
+The first query finds up to three Apps by task. `matched_fields` lists only matching
+[`meta` fields](#meta). It can be empty for a name match. If the recommended record
+is missing or its identity is inconsistent, search uses only package fields and
+returns `null` for `version_id`. Both commands use `meta.summary`, falling back to
+`meta.description` when blank. The summary is at most 160 characters including
+the final `…` when truncated, or `null` if neither field has text. To inspect
+the source commit, image or parameter help binding, use `taf info --json` without
+`--compact` for the full record.
+
+The second query selects one gget release. Suppose `versions` contains `0.30.9-r1`,
+`0.30.8-r2` and `0.30.8-r1`, and `latest` is `0.30.9-r1`. The selected `version_id`
+is `0.30.8-r2`. **Keep the original `version_id` in records and dependency declarations.
+Pass `selector` to repeat a query or preview installation.** For example, run
+`taf info gget 0.30.8-r2`.
+
+Usually the two values match. When an ID starts with lowercase `v` or `-`, or looks
+like a versioned launcher, `selector` adds a leading `v` to prevent ambiguity.
+For example, `v1.0-r1` becomes `vv1.0-r1`, and `-2.4-r12` becomes `v-2.4-r12`.
+For an MCP query by package name, pass this selector as `version` too.
+
+<a id="interface-source"></a>
+
+## Parameter help for one release
 
 Once you have selected a release, read `packages[name].versions[version_id].interface` and the optional top-level `interface_source` **from the same snapshot**. Older clients can ignore these additions to `taffish.index/v1`. Help availability has no effect on software selection.
 
@@ -316,8 +361,10 @@ Field descriptions:
 
 `meta` contains discovery metadata from `[meta]` in `taffish.toml` or from
 index maintainer overrides. The Hub website uses it for search, categorization
-and display. Installers treat it as optional. Local `taf search` in TAFFISH
-0.13.0 does not search these fields.
+and display. Installers treat it as optional. Local search in 0.13.0 ignores
+these fields. Starting with 0.13.1, `taf search` also checks the six fields below
+on the package’s recommended release. It skips missing or mistyped values
+and matches only strings in arrays. Use [`taf info`](#select-release) for older releases.
 
 Current fields:
 
@@ -514,7 +561,7 @@ An array of versions must be nonempty. Every entry is required. The installer
 resolves dependencies recursively and checks for cycles.
 
 For an individual target, `null`, `"latest"`, `"*"` and `""` request that
-target’s default in TAFFISH 0.13.0. If there is no recommendation, specify
+target’s default. If there is no recommendation, specify
 a full version ID. Official Flows should pin full IDs including packaging
 revisions.
 

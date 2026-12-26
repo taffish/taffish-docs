@@ -2,7 +2,7 @@
 
 [English](../en/app-developer-guide.en.md) | [中文](app-developer-guide.cn.md)
 
-本文以 TAFFISH 0.13.0 为准，从新建项目讲到发布后验证。先用 `taf --version` 确认本机版本。
+本文以 TAFFISH 0.13.1 为准，从新建项目讲到发布后验证。先用 `taf --version` 确认本机版本。
 
 本地开发不需要加入官方组织。示例中的 `taffish` 仓库和镜像是占位地址，请替换成你有权维护的地址。进入官方 Hub 需联系维护者审核；向自己的仓库推送 tag 不等于被官方收录。
 

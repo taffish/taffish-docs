@@ -2,7 +2,7 @@
 
 [English](flow-dependencies.en.md) | [中文](../zh/flow-dependencies.cn.md)
 
-A Flow’s `[[taf: ...]]` call names the command used at a step. Its `[dependencies]` section tells the installer which release to prepare. This guide shows how to check both with TAFFISH 0.13.0. For output, reporting and release conventions, see the [Flow developer guide](taf-flow-developer-guide.en.md).
+A Flow’s `[[taf: ...]]` call names the command used at a step. Its `[dependencies]` section tells the installer which release to prepare. This guide shows how to check both with TAFFISH 0.13.1. For output, reporting and release conventions, see the [Flow developer guide](taf-flow-developer-guide.en.md).
 
 ## Table Of Contents
 
@@ -267,6 +267,27 @@ taf-align = ["2.0.0-r1", "2.1.0-r1"]
 ```
 
 This means both versions are required. It is not an alternatives list.
+
+<a id="mixed-calls"></a>
+
+### Compare a pinned command with the default
+
+During development you may want to compare one release with the current default. For example, in a test Flow use the following main file.
+
+```taf
+<taffish>
+[[taf: taf-fastqc-v0.12.1-r1 fastqc --version]] || exit 1
+[[taf: taf-fastqc fastqc --version]]
+```
+
+Here `fastqc --version` goes to the tool. The Flow compiler already inserts `--compile` after each launcher. An extra `--` here would reach FastQC. Declare both choices explicitly in `taffish.toml`.
+
+```toml
+[dependencies]
+taf-fastqc = ["0.12.1-r1", "latest"]
+```
+
+With 0.13.1, build twice and check that the dependency list still contains both entries, even if you reverse the call order. Both commands may resolve to the same release. The manifest guides installation. The generated shell still calls the names in your source. To reproduce a specific release, use its full launcher name at every call site and check which executable your `PATH` selects.
 
 ## Dependency Sync
 

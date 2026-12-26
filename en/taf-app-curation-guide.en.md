@@ -2,21 +2,14 @@
 
 [English](taf-app-curation-guide.en.md) | [中文](../zh/taf-app-curation-guide.cn.md)
 
-This guide is for official TAFFISH Hub maintainers who turn a `taf new` project
-into a polished app that can be published, indexed, and used as a template for
-future apps.
+This guide helps TAFFISH Hub maintainers check whether an App is ready for
+publication and indexing. Start new projects with `taf new` from TAFFISH 0.13.1.
+Complete the metadata, help and tests in the generated template. Treat `augustus`
+as an early example and follow the current template for new work.
 
-This is not the full `taffish.toml` specification, and it is not a general
-Dockerfile tutorial. It is a curation guide: when you receive an app directory,
-what should you inspect, what should you edit, what should you leave alone, and
-how do you decide whether the app is good enough?
-
-This guide targets TAFFISH 0.13.0. Treat `augustus` as an early tool example. Start new projects with the matching `taf new`; the initial template is not publishable.
-
-This guide focuses on maintainer judgment and checklists. Exact field semantics
-still live in the [`taffish.toml` Specification](taffish-toml-spec.en.md), and
-container implementation details still live in
-[Containerized App Best Practices](container-apps.en.md).
+For fields, see the [`taffish.toml` specification](taffish-toml-spec.en.md).
+For image builds, see [Containerized App Best Practices](container-apps.en.md).
+For the previous version, see the [0.13.0 guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/taf-app-curation-guide.en.md).
 
 ## Table Of Contents
 
@@ -161,8 +154,8 @@ build_platforms = "linux/amd64,linux/arm64"
 [meta]
 domain = "bioinformatics"
 category = "sequence-analysis"
-summary = "Short human-facing description for Hub search and display."
-keywords = ["my-tool", "sequence-analysis"]
+summary = "Report sequence length and GC content for each FASTA record."
+keywords = ["my-tool", "fasta", "sequence-length", "gc-content"]
 
 [upstream]
 name = "My Tool"
@@ -188,7 +181,7 @@ Notes:
 - `release` is the TAFFISH packaging release.
 - `[container].image` should match `<version>-r<release>`.
 - `[repository].url` is the TAFFISH app repository, not the upstream repository.
-- Include the optional `[meta]` fields for public Hub search and display. Local `taf search` ignores these fields. Use a package or command name to check the local index.
+- For public Apps, include [discovery fields](taffish-toml-spec.en.md#meta) in `[meta]`. Describe the input and task in one sentence and include keywords for tasks or formats that users would search for. The Hub website and local `taf search` in 0.13.1 both use this information.
 - `[upstream]` describes the wrapped software, not the TAFFISH app itself.
 - For bioinformatics tools, check upstream docs, the paper page, DOI, or PubMed
   for the canonical citation. Prefer adding `citation` and `doi`; add `pmid`
@@ -572,7 +565,9 @@ taf info my-tool 1.0.0-r1
 taf install --dry-run my-tool 1.0.0-r1
 ```
 
-After previewing, install in an isolated environment when authorized and invoke `taf-my-tool-v1.0.0-r1`. The index selects a bundled or independent catalog description; see [App interfaces](app-interfaces.en.md).
+If this release is now recommended, try [`taf search gc-content --compact --json`](index-json-spec.en.md#compact-query) to check whether the example keyword finds the package. Search checks package fields and the recommended release only. Look up other releases by full ID.
+
+After previewing, install in an isolated environment when authorized and invoke `taf-my-tool-v1.0.0-r1`. The index selects a bundled or independent catalog description. See [App interfaces](app-interfaces.en.md).
 
 If indexing fails, first decide whether the cause is:
 

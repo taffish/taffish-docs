@@ -4,12 +4,13 @@
 
 > “请核对我安装的 Scanpy 1.13.1-r1。只想列出可用的数据集，应该用哪个参数？预览一下，别运行。”
 
-`taffish-mcp` 是随 TAFFISH 提供的本机 stdio 服务。上面的问题用一条 `readonly` 连接就够了。以下按 **0.13.0** 说明，使用前请核对客户端实际连接的版本。
+`taffish-mcp` 是随 TAFFISH 提供的本机 stdio 服务。上面的问题用一条 `readonly` 连接就够了。以下按 **0.13.1** 说明，使用前请核对客户端实际连接的版本。使用 0.13.0 请看[对应指南](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/taffish-mcp.cn.md)。
 
 ## 目录
 
 - [什么时候使用](#什么时候使用) · [安装与验证](#安装与验证) · [客户端配置](#mcp-客户端配置)
 - [模式与工具](#当前工具接口) · [离线参考](#资源) · [Prompts](#prompts)
+- [按用途找 App](#find-apps) · [长预览与脚本纠错](#shell-pages)
 - [查用法和预览](#典型工作流) · [执行条件与审批](#安全模型) · [故障排查](#故障排查) · [当前边界](#当前边界)
 
 ## 什么时候使用
@@ -82,10 +83,10 @@ taffish-mcp --version
 
 在 `interfaces` 中按 `name` 和 `version_id` 找到该版。先看 `status` 和 `reason`，再对比已启用的资料（`active`）和索引推荐的资料（`recommended`）。若推荐来自 Catalog，`cached` 表示本机是否已缓存 ZIP，`requires_fetch` 表示更新是否还需下载。缓存不等于启用。
 
-单独更新资料和修复安装都只能用 CLI。请在原安装范围内预演，系统安装加 `--system`。把 `APP`、`VERSION-ID` 换成包名和完整版本（含 `-rN`）。版本 ID 本身若以小写 `v` 开头，再在前面加一个 `v`。
+单独更新资料和修复安装都只能用 CLI。请在原安装范围内预演，系统安装加 `--system`。使用包名和包含 `-rN` 的完整版本选择器。若[精简信息](app-interfaces.cn.md#pin-release)中的 `version_id` 与已装版本一致，可直接复制 `selector` 代入下方的 `SELECTOR`。
 
-- **只更新资料**：`taf upgrade --interfaces APP VERSION-ID --dry-run`。核对推荐的资料并获准后，把 `--dry-run` 换成 `--yes`。
-- **安装本身损坏**：`taf install APP VERSION-ID --repair --dry-run`。另行获准后去掉 `--dry-run`。不要用 MCP 强制重装或卸载来代替修复。
+- **只更新资料**：`taf upgrade --interfaces APP SELECTOR --dry-run`。核对推荐的资料并获准后，把 `--dry-run` 换成 `--yes`。
+- **安装本身损坏**：`taf install APP SELECTOR --repair --dry-run`。另行获准后去掉 `--dry-run`。不要用 MCP 强制重装或卸载来代替修复。
 
 <a id="资源"></a>
 
@@ -111,6 +112,22 @@ taffish-mcp --version
 
 用 `prompts/list` 查看可用模板，用 `prompts/get` 取得引导。例如 `inspect-taffish-app` 检查 App，`explain-taf-source` 解释源码，`debug-taffish-project` 帮助排错。`prepare-taffish-publish` 只引导发布前检查。模板不授予写入或执行权限。
 
+<a id="find-apps"></a>
+
+## 按用途找 App
+
+只知道要做质量控制时，可先查本地索引。已知 App 和版本时，直接查该版。先看 `tools/list` 中各工具的输入声明，旧服务可能忽略未声明的字段。若不支持 `compact`，省略该字段，缩小查询范围。把下面这组工具参数传给 `taffish_search_apps`。
+
+```json
+{"query":"quality control","scope":"user","compact":true,"limit":3}
+```
+
+- 在 `matches` 中比较用途与版本。`matched_fields` 列出命中的元数据字段。要确认某个词是否完整列在关键词中，用 `taffish_get_app_info` 查 `meta.keywords`，缺失时省略 `compact` 查 `record.meta.keywords`。
+- 精简搜索默认每页 5 条，上例取 3 条。保持查询、范围和页大小不变，把 `nextOffset` 作为下一次的 `offset`，找到目标或收到 `null` 即可停止。索引刷新后从头查。`taffish_list_apps` 的精简清单也按记录翻页，结果在 `items`。`mode=online` 查本地索引，`mode=local` 查本地安装。
+- 已知具体发行版时，向 `taffish_get_app_info` 传 `{"target":"gget","version":"0.30.8-r2","compact":true}`。比较选中的 `version_id` 与推荐的 `latest`。只有上游版本时，先用 [CLI 选版](app-interfaces.cn.md#pin-release)，再把 `selector` 传给 MCP 的 `version`。另用 `taffish_locate_app` 核对同一范围的安装。
+
+搜索命中无法证明某个参数可用。遇到空结果，先确认索引确实可读，再试更具体的词或同义词。
+
 <a id="典型工作流"></a>
 
 ## 从本机用法到调用预览
@@ -123,7 +140,7 @@ taffish-mcp --version
 {"target":"scanpy","version":"1.13.1-r1","scope":"user"}
 ```
 
-前者查安装，后者离线读取该安装已启用的 `help-v1` 描述，无需可写的临时目录。核对 `version_id` 和 `app.version`。共享安装须另查 `scope: "system"`，即使服务本身来自共享目录。`taffish_get_app_info` 的 `record.interface` 是本地索引的推荐，不能证明已经安装或启用。把某次源码提交归到本机 App 前，先在 `taffish_inspect_app` 中核对 `trust.origin_kind` 和 `trust.source_commit_verified`。
+前者查安装，后者离线读取该安装已启用的 `help-v1` 描述，无需可写的临时目录。核对 `version_id` 和 `app.version`。共享安装须另查 `scope: "system"`，即使服务本身来自共享目录。`taffish_get_app_info` 完整结果中的 `record.interface` 是本地索引的推荐，不能证明已经安装或启用。把某次源码提交归到本机 App 前，先在 `taffish_inspect_app` 中核对 `trust.origin_kind` 和 `trust.source_commit_verified`。
 
 版本要带 `-rN`。也可直接把定位结果中的 `artifact_name` 作为 `target` 并省略 `version`。特别注意：`version` 会去掉一个小写 `v` 标签前缀；版本 ID 本身若为 `v1.2.3-r1`，传 `vv1.2.3-r1`。
 
@@ -131,9 +148,10 @@ taffish-mcp --version
 
 继续调用 `taffish_get_app_interface`。保留原来的 `target`、范围和版本，带回 `interfaceSha256` 和 `provenanceSha256`，分别固定描述内容和来源证据。查询工具不接受名为 `appRef` 的参数。
 
-1. 从 `entries[].id` 选 `entry`，只有明确声明的 `#main` 可作默认入口。若本版返回 `#datasets`，选它查看用法和参数。即使 ID 或键名超过 512 个字符，也要完整传回。
-2. 从 `scenarios[].key` 和 `parameters[].id` 取值。加上 `"scenario":"list"` 和 `"parameter":"listDatasets"` 核对该用法的开关、规则和结果。只查参数不会返回场景。`common` 列常用项，必填条件要查类型、默认值和规则。
-3. 在同一连接上原样重传选择条件和摘要，把 `nextOffset`、`nextCursor` 作为 `offset`、`cursor` 传回，直到 `nextCursor=null`。出现 `fragment` 时，游标可能前进而偏移量不变。按顺序拼齐同一页，校验合并后 UTF-8 字节的 `frameSha256` 再解析。更换选择或游标过期重查时去掉 `queryId`、`cursor` 和 `offset`。
+1. 可加 `"compact":true` 查入口、参数 ID 和用法键。先核对 `profile` 为 `help-v1`，`app.version` 是完整包装版本，`revision` 是描述修订号。若 `explicitEntryRequired=true`，必须选定入口。只有已声明的 `#main` 可作默认入口。从 `entries[].id` 选 `entry`。若返回 `#datasets`，选它查用法与参数。即使键名超过 512 个字符，也要完整传回。
+2. 从 `scenarios[].key` 和 `parameters[].id` 取值。单个参数的精简页保留定义和 `defaultLexemes`，可能省略完整规则和风险。规划前去掉 `compact`，用 `"entry":"#datasets"`、`"scenario":"list"` 和 `"parameter":"listDatasets"` 核对完整用法。单查参数没有场景。`common` 列常用项，必填条件要查类型、默认值和规则。
+3. 客户端截断结果时，若工具支持 `pageBytes`，可减至 2048 后重新查询。该值限制编码后的单页或单片，外层协议还占空间。翻页时在同一连接上原样保留选择条件、`compact`、`pageBytes` 和摘要。原先省略的选项继续省略。将 `nextOffset`、`nextCursor` 作为 `offset`、`cursor` 传回，直到 `nextCursor=null`。
+4. 出现 `fragment` 时，游标可能前进而偏移量不变。按顺序拼齐当前页，核对合并后 UTF-8 字节的 `frameSha256` 再解析。切换选择、修改页大小或游标过期时，去掉 `queryId`、`cursor` 和 `offset` 重新查。若摘要变化，重新核对来源并规划。
 
 ### 3. 预览参数组合
 
@@ -152,7 +170,7 @@ taffish-mcp --version
 }
 ```
 
-`--list-datasets` 是命令行选项，`listDatasets` 才是参数 ID。不要传 `{"--list-datasets":"true"}`，也不要把 App 参数塞进 `args`。保留 `0`、`false` 等原始类型，未指定的参数省略。示例不会自动作为默认值。
+`--list-datasets` 是命令行选项，`listDatasets` 才是参数 ID。不要传 `{"--list-datasets":"true"}`，也不要把 App 参数塞进 `args`。保留 `0`、`false` 等原始类型，未指定的参数省略。有 CWL 默认值时，缺键和显式 `null` 都会回填默认值，但只有后者算 `supplied`。示例值不会自动成为默认值。
 
 先看 `structuredContent` 外层的 `status` 和 `executionEligible`。正常预览也可能没有 `ok` 字段。即使 `isError=false`，也可能缺少输入或参数无效。
 
@@ -163,9 +181,23 @@ taffish-mcp --version
 ### 4. 另查包装命令、脚本或 Flow
 
 - 只想看包装层如何编译，可向 `taffish_compile_app_invocation` 传相同的 `target`、版本、范围和 `"args":["scanpy-prepare-datasets","--list-datasets"]`。需要匹配的本地索引记录和已安装源码。编译成功也只是 `compiled=true`，`executed=false`，`app_option_validity=unknown`，不能推翻参数检查失败。
-- 用 `taffish_validate_source` 和 `taffish_compile_source` 检查草稿。查看 `structuredContent.ok`、错误消息和可用的 `error.hint`。例如在 `<taffish>` 下写 `cat ::$1::`，缺第一个值会验证失败。传 `"args":["demo reads.txt"]` 虽能编译，却生成 `cat demo reads.txt`，空格会让 shell 把文件名拆开。详见 [TAF 教程](taf-script-tutorial.cn.md)。
+- 用 `taffish_validate_source` 检查草稿，或用 `taffish_compile_source` 预览。见[纠错示例](agent-skill.cn.md#check-draft)和 [TAF 教程](taf-script-tutorial.cn.md)。
 - 查询 `taffish_inspect_project` 时，先确认 `project.ok`，再根据 `paths.main_file` 判断声明的入口。项目检查失败时，请直接核对 `taffish.toml` 的 `[package].main`。资源 `taffish://project/current/src/main.taf` 始终指向这个固定路径。
 - 已保存脚本或项目可用 `taffish_plan_invocation`，分别传 `kind: "file"` 和 `path`，或 `kind: "project"` 和 `startDir`。`args` 为字符串数组；用 `inputs`、`outputs` 列出文件。`stdin` 只能指定输入文件，省略表示 EOF，不读取协议流。
+
+<a id="shell-pages"></a>
+
+#### 逐页核对生成的 Shell
+
+先确认 `taffish_compile_source` 的输入声明支持分页，再传入以下参数。本例刻意把一页限制在 8 个字符，便于观察翻页。普通短预览省略 `limit` 和 `offset` 就能直接查看 `shell`。
+
+```json
+{"source":"<shell>\ncat \"::$1::\"\n","args":["demo reads.txt"],"limit":8}
+```
+
+1. 检查 `isError` 和 `structuredContent.ok`。若把 `args` 改成 `[]`，应提示缺少 `$1`。补回参数再试。遇到语法错误，先看 `error.line`、`error.column`、`error.message` 和可用的 `error.hint`。
+2. 每次都会重新编译，保留源码、参数和页大小，带回 `shellSha256`，把 `nextOffset` 作为下一次的 `offset`。它按字符计数，直到 `null`。`taffish_compile_file` 用 `path` 指定文件，续读方法相同。
+3. 顺序拼接 `shellPart`，核对全文的 UTF-8 字节数 `bytes` 和 SHA-256 摘要 `shellSha256`。预览变化时丢弃片段，重新读取。完整预览中应看到 `cat "demo reads.txt"`。去掉源码中的双引号仍可能编译成功，但 Shell 会拆开文件名。只查看预览，不执行片段或拼接结果。
 
 **查看 Flow 各步，不运行流程。**
 

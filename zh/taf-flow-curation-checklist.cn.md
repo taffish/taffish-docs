@@ -37,7 +37,7 @@ Blocker：
 
 - [ ] 所有核心生信命令都来自显式 taf 依赖。
 - [ ] `[dependencies]` 使用不带引号的命令基础名和带双引号的完整版本；数组列出的每个版本都需要，含 `-v` 的版本只有一个匹配声明。
-- [ ] 已核对 `[package].main` 的实际调用。`taf build` 后复查 `taffish.toml` 差异和删除项，再运行 `taf check`；没有把缓存命中视为清单未变。
+- [ ] 已核对 `[package].main` 的实际调用。`taf build` 后复查 `taffish.toml` 差异和删除项，再运行 `taf check`；没有把缓存命中视为清单未变。 对[混合调用](flow-dependencies.cn.md#mixed-calls)，即使清单中已有精确版本，也查明源码是否仍调用无版本启动器。
 - [ ] 主文件（默认 `src/main.taf`）中的 `[[taf: ...]]` 调用和 `taffish.toml` 依赖一致。
 - [ ] 逐步核对管道和重定向的顺序，确认输入来源、可能截断的文件和日志去向。遇到 [MCP 步骤摘要](flow-dependencies.cn.md#通过-mcp-查看步骤) 中的 `shell=partial` 或 `streams=null` 时，已回查编译生成的 shell 和实际结果。
 - [ ] `[[taf: ...]]` 写在真实执行该工具的 call site，而不是集中放在开头的
@@ -270,7 +270,7 @@ Blocker：
 - [ ] 主要分析型 `[[taf: ...]]` 调用没有按 call site 暴露 `@:` step 参数块，也没有说明
       这是版本探针、dependency anchor 或轻量检查等合理例外。
 - [ ] 依赖版本没有固定。
-- [ ] 用 0.13.0 发布时，所选提交缺少本版有效的 `ready` 描述，或仍为 `template`。即使本地 `taf check` 通过也应阻止发布。
+- [ ] 用 0.13.0 及以上版本发布时，所选提交缺少本版有效的 `ready` 描述，或仍为 `template`。即使本地 `taf check` 通过也应阻止发布。
 - [ ] 正常运行必须联网下载数据库、模型或参考文件。
 - [ ] 大型数据库或参考基因组被塞进 flow 镜像。
 - [ ] 没有 `<report-dir>/commands.sh`、`<report-dir>/versions.tsv` 或

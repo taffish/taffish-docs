@@ -319,7 +319,7 @@ ENV TAFFISH_NAME=my-tool
 
 带 Dockerfile 的 app 应在自己的仓库中构建镜像。
 
-在 TAFFISH 0.13.0 中，`taf new my-tool --tool --docker` 生成 app 仓库自己的镜像 workflow。它先核对源码和 manifest，再为声明的 `linux/amd64` 或 `linux/arm64` 分别使用匹配的原生 runner 和独立缓存构建，最后根据核验过的平台结果发布版本化 manifest。手动触发可以补建单个平台。合成发布清单仍须取得同一提交下所有声明平台的镜像。旧 tag 保留当时的 workflow，不能用当前模板推断旧版本使用的 runner。
+在 TAFFISH 0.13.1 中，`taf new my-tool --tool --docker` 生成 app 仓库自己的镜像 workflow。它先核对源码和 manifest，再为声明的 `linux/amd64` 或 `linux/arm64` 分别使用匹配的原生 runner 和独立缓存构建，最后根据核验过的平台结果发布版本化 manifest。手动触发可以补建单个平台。合成发布清单仍须取得同一提交下所有声明平台的镜像。旧 tag 保留当时的 workflow，不能用当前模板推断旧版本使用的 runner。
 
 镜像构建与推送由 app Action 负责。Index 独立检查已发布镜像并执行 required/advisory smoke 策略；创建 tag 本身不能证明这两个阶段已经通过。
 

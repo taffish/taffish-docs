@@ -2,7 +2,7 @@
 
 [English](app-interfaces.en.md) | [中文](../zh/app-interfaces.cn.md)
 
-Choose the **exact release** you use. The [Hub](https://taffish.github.io/en/) shows public help; `taf which` inspects the local installation. The interface commands here target TAFFISH 0.13.0. Start with [installation](quick-start.en.md#install).
+Choose the **exact release** you use. The [Hub](https://taffish.github.io/en/) shows public help; `taf which` inspects the local installation. The interface commands here target TAFFISH 0.13.1. Start with [installation](quick-start.en.md#install). For 0.13.0, see the [previous guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/app-interfaces.en.md).
 
 ## From an option to a command
 
@@ -21,20 +21,25 @@ Choose the **exact release** you use. The [Hub](https://taffish.github.io/en/) s
 
 `docs/interface.cwl` is an English `help-v1` description. It records entry points, typed parameters, bindings, rules, representative uses and side effects for one release. Even a `ready` description can declare partial coverage. Original command help still matters. A description revision neither selects the software nor changes the launcher.
 
+<a id="pin-release"></a>
+
 ## Select the software, then check the help source
 
-These examples use a personal installation. For system installations, use `--system` consistently.
+Suppose your notes identify only the upstream gget version `0.30.8`. To check its help, first [resolve the packaging revision](quick-start.en.md#pin) in the current Index. These queries use the personal scope. For a system installation add `--system` to each query.
 
 ```sh
-taf update
-taf info gget
-taf info gget 0.30.8
-taf install --dry-run gget 0.30.8-r1
+taf info gget 0.30.8 --compact --json
 ```
 
-`taf info gget` asks for the default in your local index. If there is no default, look up the package’s `versions` with `taf list --online --json` and choose a version. Only `taf info` and regular indexed `taf install` (including `--dry-run`) support selecting by the exact upstream version. If both `0.30.8-r1` and `0.30.8-r2` are indexed, the second query picks the higher revision, r2. The last command previews r1 only. Explicit upstream selection includes indexed prereleases and fails on a miss. Use full IDs when specifying a version for local queries, repair, removal, MCP or pinned dependencies.
+If r1 and r2 are the only revisions indexed for this upstream version, `version_id` will be `0.30.8-r2` even when the recommendation in `latest` is `0.30.9-r1`. This selection cannot tell you which revision ran in the original analysis. Prefer the versioned command from the original record when available.
 
-Look up the [Index binding](index-json-spec.en.md#interface-source) with `taf info APP VERSION-ID --json`. These examples illustrate different paths. Recommendations may change as descriptions are added.
+Keep the original `version_id` in your analysis record. Use the `selector` from the [compact result](index-json-spec.en.md#compact-query) to look up that release again or as the MCP `version`. In this case, `selector` is `0.30.8-r2`. **Omit `--compact` to see the full [Index binding](index-json-spec.en.md#interface-source).**
+
+```sh
+taf info gget 0.30.8-r2 --json
+```
+
+If you see `"interface": null`, this Index has no structured help recommendation for that release. On 0.13.0, start with the full record. The examples below illustrate three cases. Recommendations can change as the Index is updated.
 
 - [gget 0.30.9-r1](https://taffish.github.io/ai/gget/index.json): `bundled` verifies the description in the App release commit.
 - [AGAT 1.7.0-r1](https://taffish.github.io/ai/agat/index.json): `catalog` retrieves only that revision’s `interface.zip` at the pinned commit and checks the description and review. The binding applies even when the App bundles an older copy.
@@ -56,7 +61,7 @@ taf upgrade --interfaces agat 1.7.0-r1
 - In `outdated`, `items` covers software. Find the row in `interfaces` by `name` and `version_id` to compare `active` and `recommended`. For catalog help, `cached` reports whether the ZIP is in the cache and `requires_fetch` tells you whether an update needs to retrieve it. Even when software is `current`, an older installed release may have a new description.
 - The last command is an offline preview. You can also write it as `taf upgrade --interfaces taf-agat-v1.7.0-r1`. To apply an available change, run `taf upgrade --interfaces agat 1.7.0-r1 --yes`, then repeat `which`. The software version, launchers and dependencies stay the same.
 
-To include all installed releases, even historical ones, run `taf upgrade --interfaces --all-installed --json`. Check `items[].status` and `items[].reason` in the `taffish.interface-upgrade/v1` result. A preview reports `would-update` for a proposed change and `current` if no change is needed. Add `--yes` after reviewing the plan to allow retrieval and activation. Look for `updated` and `skipped` in the result. Any `failed` item gives the command exit status 1. Successful updates stand.
+To include all installed releases, even historical ones, run `taf upgrade --interfaces --all-installed --json`. Find the entry by `package_name` and `version_id` in the `items` array of `taffish.interface-upgrade/v1`, then check `status` and `reason`. The `interfaces` array in `taf outdated --json` uses `name` for the package. A preview reports `would-update` for a proposed change and `current` if no change is needed. Add `--yes` after reviewing the plan to allow retrieval and activation. Look for `updated` and `skipped` in the result. Any `failed` item gives the command exit status 1. Successful updates stand.
 
 `taf update` refreshes the Index and tries to verify the manifest, leaving active help in place. Repeating a normal install leaves it in place too. By default, `taf upgrade` previews software upgrades. Use [repair](troubleshooting.en.md) for a damaged installation.
 
@@ -67,6 +72,7 @@ Active descriptions remain readable offline, including through [local MCP](taffi
 - If FastQC 0.12.1-r1 is installed and its index record explicitly says `"interface": null`, `taf upgrade --interfaces fastqc 0.12.1-r1` reports `missing` and exits 1. The batch preview skips this entry. The App remains usable.
 - If the index was saved but the manifest is temporarily unreachable, the CLI warns you. A complete index binding can still verify the selected ZIP on demand. A manifest digest mismatch or conflicting entry blocks adoption of the affected description. Check the source and repeat `taf update`.
 - Missing or rejected help leaves a successful App installation and any verified active description in place. Updates reject downgrades and changes to the text under the same revision.
+- If 0.13.0 flags a valid description containing decimal values, as seen with some BEDTools or BEDOPS releases, recheck with `taf which` and `taf doctor` on 0.13.1 before deciding whether to repair the installation.
 - If `taf which` reports an invalid installation record, check the receipt. For `inspection-failed`, check scope, paths and read permissions before retrying. Only a completed inspection can establish that a release is absent from that scope.
 - To report an issue, include the full release, entry point, revision, digest, a shareable minimal example and the expected and observed behavior. Tell [Hub maintainers](https://github.com/taffish/taffish.github.io/issues) whether the problem is in the display or the source text. Remove private paths, credentials and data.
 

@@ -4,7 +4,7 @@
 
 `taffish.toml` 是 TAFFISH app 的核心元数据文件。`taf check`、`taf build`、`taf publish`、`taffish-index` 和 TAFFISH Hub 都依赖它理解一个 app。
 
-本文对应 TAFFISH 0.13.0。工具与 Flow 分别用 `taf new my-tool --tool`、`taf new my-flow --flow` 起步。本文区分项目检查、发布要求和 Hub 建议；未列出的字段可能被忽略。
+本文对应 TAFFISH 0.13.1。工具与 Flow 分别用 `taf new my-tool --tool`、`taf new my-flow --flow` 起步。请区分项目检查、发布要求和 Hub 建议。未列出的字段可能被忽略。[0.13.0 版规范](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/taffish-toml-spec.cn.md)
 
 本文是字段级事实来源。实际开发流程见 [TAFFISH app 开发者指南](app-developer-guide.cn.md)，
 容器实践见 [容器化 app 最佳实践](container-apps.cn.md)，官方 Hub app 精修见
@@ -303,7 +303,7 @@ min_memory_mb = 4096
 
 ## `[meta]`
 
-可选。Hub 可用这些信息提供搜索、筛选和详情展示。本地 `taf search` 匹配包名、命令名、类型、版本、仓库和镜像，不搜索 `[meta]` 中的摘要或关键词。
+可选。写明用途和常用别名，让不知道软件名称的人也能找到这个 App。Hub 网页用这些字段搜索、筛选和展示详情。从 0.13.1 起，`taf search` 还会查找本地索引中推荐版本的 [`meta` 字段](index-json-spec.cn.md#meta)。修改工作树中的 TOML 后，要等相应版本被收录、成为推荐版并刷新本地索引，才能这样检索到新描述。
 
 推荐 app 侧写法：
 
@@ -331,9 +331,7 @@ keywords = ["blast", "alignment", "sequence-search"]
 已经发布且不可变的历史 record 的 index 侧展示元数据时使用
 `metadata-overrides.toml`。
 
-`taffish-index` 也兼容更丰富的 Hub 侧别名 `categories` 和 `description`。
-`category` 会归一化为 `categories`，`summary` 会归一化为 `description`；
-生成的 index record 会同时保留两种形式，方便不同消费者读取。
+`taffish-index` 也支持 `categories` 和 `description`。它将 `category` 归入 `categories`，缺少非空 `description` 时使用 `summary`，生成的记录兼容两种形式。用 [`taf search sequence-search --compact --json`](index-json-spec.cn.md#compact-query) 查看命中了哪些元数据字段。要核对某一版的实际索引关键词，用 `taf info APP SELECTOR --json` 查看该记录的 `meta.keywords`。
 
 ## `[upstream]`
 

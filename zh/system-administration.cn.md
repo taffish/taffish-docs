@@ -2,7 +2,7 @@
 
 [English](../en/system-administration.en.md) | [中文](system-administration.cn.md)
 
-**适用版本为 TAFFISH 0.13.0。** 请用 `taf --version` 核对本机版本，并查阅 [Core 发布页](https://github.com/taffish/taffish/releases)。仍在使用 0.12.0 时，请参阅[对应文档](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
+**适用于 TAFFISH 0.13.1。** 先用 `taf --version` 核对版本。旧版指南见 [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/system-administration.cn.md) 及 [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
 
 这份指南面向在共享工作站、服务器或 HPC 登录节点上安装 TAFFISH 的系统管理员。它覆盖
 system scope、权限、全局 shell 集成、容器后端，以及集中管理 app 与用户个人状态之间的边界。
@@ -60,20 +60,24 @@ TAFFISH 支持两个相互独立的状态 scope：
 
 ## 系统级安装 TAFFISH
 
-按[快速开始](quick-start.cn.md#install)选择 GitHub 或 Gitee。只从 `v0.13.0` 标签下载安装脚本，独立核对来源后，统一保存为 `install-taffish.sh`，供下方命令使用。已有平台包见[本地安装](#本地安装与运行时条款)。升级请先看[迁移检查](quick-start.cn.md#migration)。
+按[快速开始](quick-start.cn.md#install)选择 GitHub 或 Gitee。只从 `v0.13.1` 标签下载安装脚本，独立核对来源后，统一保存为 `install-taffish.sh`，供下方命令使用。已有平台包见[本地安装](#本地安装与运行时条款)。升级请先看[迁移检查](quick-start.cn.md#migration)。
 
 在受管目录中预览。`--dry-run` 不下载或写入，也不证明验签成功。
 
 ```sh
-sh install-taffish.sh --system --version 0.13.0 --verify gpg --dry-run
+sh install-taffish.sh --system --version 0.13.1 --verify gpg --dry-run
 ```
 
-确认范围、路径和链接计划后，管理员可运行 `sudo sh install-taffish.sh --system --version 0.13.0 --verify gpg`。Linux 请先阅读下节条款。自定义路径用 `--prefix DIR` 时，核心命令位于 `DIR/bin`，数据位于 `DIR/share/taffish`，后续调用也要设置前述两个系统变量。含中文的路径请用 UTF-8 环境并核对 `taf config path --system`。
+确认范围、路径和链接计划后，管理员可运行 `sudo sh install-taffish.sh --system --version 0.13.1 --verify gpg`。Linux 请先阅读下节条款。自定义路径用 `--prefix DIR` 时，核心命令位于 `DIR/bin`，数据位于 `DIR/share/taffish`，后续调用也要设置前述两个系统变量。含中文的路径请用 UTF-8 环境并核对 `taf config path --system`。
 
 对 0.11.0，如果在 Apple 芯片的 Mac 上从 Gitee 下载二进制时遇到 HTTP 403，可按[快速开始](quick-start.cn.md#其他安装方式)使用正式标签归档安装。
 共享安装请以 root 身份运行安装器，把示例的 `--user` 换成 `--system`，保留 `--verify gpg`。
 
-按默认路径安装到系统时，安装器把三个核心命令写入 `/usr/local/bin`，创建共享数据目录，复制补全和 Vim 文件，不修改全局 shell 或编辑器配置。GitHub 安装器默认跳过配置初始化，Gitee 安装器默认尝试创建 `china` 配置。已有配置时不会自动覆盖。在线安装会尝试更新系统索引，`--local` 跳过这次联网。
+默认系统安装把三个核心命令写入 `/usr/local/bin`，创建共享数据目录并复制补全和 Vim 文件。系统安装保留全局和个人 Shell 启动文件。请在登录节点及实际作业环境中确认命令路径。
+
+GitHub 入口默认沿用内置设置或已有配置。Gitee 入口只在缺少配置时创建 `china` 配置。升级或切换下载站点时，原配置默认保留。在原目录和范围内用 `taf config --system` 及 `taf config path --system` 复核。
+
+**自动部署应同时检查退出码和[安装后汇总](troubleshooting.cn.md#post-install)。** 非零退出时停止后续部署。即使核心安装返回 0，目录初始化、配置检查或索引更新仍可能出现 `warning`。若只有 `update=warning`，网络恢复后运行 `sudo taf update --system` 即可。使用 `--local` 或 `--no-update` 时，`update=skipped` 符合预期。安装时加 `--verbose` 可保留详细输出。
 
 标准路径默认在系统共享目录为[随包 Skill](agent-skill.cn.md)创建链接，不写各用户的个人目录或 MCP 配置。自定义路径默认只安装受管副本。`--skill-links none` 仅本次不新建链接，`--no-skill` 会记住跳过安装或更新的选择；已有链接均保留。请把链接策略用于预览和实际安装两步。
 
@@ -81,7 +85,7 @@ sh install-taffish.sh --system --version 0.13.0 --verify gpg --dry-run
 
 ### 本地安装与运行时条款
 
-按[快速开始](quick-start.cn.md#本地与离线安装)准备匹配的 0.13.0 安装器、
+按[快速开始](quick-start.cn.md#本地与离线安装)准备匹配的 0.13.1 安装器、
 完整平台包和校验文件。两个官方平台包都无需用户另装 Lisp。[x86-64 Linux](troubleshooting.cn.md#linux-runtime) 需 glibc 2.17+、相应内核能力、`tar` 和 `gzip`；
 Apple Silicon 需要 macOS 15 或更新版本，使用系统 `tar`。macOS 从 0.11.0 升级时，
 请保留旧 Homebrew `zstd` 直到旧命令替换完成。
@@ -90,20 +94,20 @@ Apple Silicon 需要 macOS 15 或更新版本，使用系统 `tar`。macOS 从 0
 安装或执行包内程序：
 
 ```sh
-sh install-taffish.sh --local --version 0.13.0 --verify gpg --show-runtime-license
+sh install-taffish.sh --local --version 0.13.1 --verify gpg --show-runtime-license
 ```
 
 Linux 用户无需另购或安装 LispWorks。共享部署前，请安排使用者阅读并接受随包条款。管理员只有获得授权后才能代为接受。**先看上面命令输出的 Agreement ID**，同一个 TAFFISH 版本也可能有不同的条款。
 
 | Linux 平台包中的条款 | 安装、重装或升级时的行为 |
 | --- | --- |
-| `TAFFISH-LW-RUNTIME-2`（0.13.0） | 安装器显示告知后继续，不读取终端输入。安装或使用即表示接受。不同意时请勿安装或使用。已有脚本可保留 `--accept-runtime-license`。 |
+| `TAFFISH-LW-RUNTIME-2`（0.13.0、0.13.1） | 安装器显示告知后继续，不读取终端输入。安装或使用即表示接受。不同意时请勿安装或使用。已有脚本可保留 `--accept-runtime-license`。 |
 | `TAFFISH-LW-RUNTIME-1`（含 0.12.0）或无法识别的条款 | 需要在控制终端输入 `yes`。若没有控制终端，只有在读过条款且有权接受时才可显式传入 `--accept-runtime-license`，否则安装停止。 |
 
 已核实为第 2 版条款且同意后，管理员可用同一组文件进行离线安装。
 
 ```sh
-sudo sh install-taffish.sh --local --version 0.13.0 --system --verify gpg
+sudo sh install-taffish.sh --local --version 0.13.1 --system --verify gpg
 ```
 
 两个平台均将许可文件安装到 `<TAFFISH_HOME>/share/licenses/`。Linux 安装收据记录条款文件、摘要和 `runtime_license_acceptance`。`installation` 表示随安装接受，`flag` 表示使用了显式选项，`terminal` 表示在终端输入了 `yes`。macOS 可查看 SBCL 声明，无需确认 Linux 运行时条款。
@@ -212,7 +216,7 @@ taf install --user fastqc
 
 ## 命令路径
 
-系统 app launcher 和三个核心命令默认共用 `/usr/local/bin`，因此无需逐个修改用户 PATH。
+系统 App 启动器和三个核心命令默认共用 `/usr/local/bin`。请确认该目录在使用者的 `PATH` 中。
 
 用户级安装则有意分开：
 
@@ -221,7 +225,7 @@ taf install --user fastqc
 ~/.local/share/taffish/bin     # 已安装的 taf-* 命令
 ```
 
-`taf doctor --user` 与 `taf doctor --system` 会报告当前 command bin 是否位于 `PATH`。
+`taf doctor --user` 和 `taf doctor --system` 检查当前范围的 App 命令目录是否在 `PATH` 中。若多个版本共存，用目标核心命令的完整路径运行 `/usr/local/bin/taf doctor --system --json`，检查是否出现 [`core_command_path` 警告](troubleshooting.cn.md#path)。
 
 ## 系统级 Shell 补全
 
@@ -308,7 +312,7 @@ taf upgrade --system
 taf upgrade --interfaces --all-installed --system
 ```
 
-确认后，软件升级用 `sudo taf upgrade --system --yes`，仅更新资料用 `sudo taf upgrade --interfaces --all-installed --system --yes`。要限定单版，请把 `--all-installed` 替换成 `APP VERSION-ID`。
+确认后，软件升级用 `sudo taf upgrade --system --yes`，仅更新资料用 `sudo taf upgrade --interfaces --all-installed --system --yes`。要限定单版，请把 `--all-installed` 替换成 [`APP SELECTOR`](quick-start.cn.md#pin)。
 
 **清理单独决策。** 升级后重新运行 `taf prune --system` 预览，先查 Flow 或作业固定的旧版本。清理不会自动检查这些依赖；确认可删后再用 `sudo taf prune --system --yes`。
 

@@ -2,7 +2,7 @@
 
 [English](mcp-clients.en.md) | [中文](../zh/mcp-clients.cn.md)
 
-Use this page to register a local **read-only** TAFFISH 0.13.0 connection. For help without registration, see the [bundled Skill](agent-skill.en.md). For management or reviewed execution, see [MCP modes](taffish-mcp.en.md).
+Use this page to register a local **read-only** TAFFISH 0.13.1 connection. For help without registration, see the [bundled Skill](agent-skill.en.md). For management or reviewed execution, see [MCP modes](taffish-mcp.en.md). For 0.13.0, see the [previous guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/mcp-clients.en.md).
 
 ## Table Of Contents
 
@@ -84,6 +84,16 @@ In **MCP Servers**, open the extension's settings JSON, merge the [same example]
 2. Check `identity.executable`. Compare `identity.startup_sha256` and `identity.disk_sha256` with `identity.receipt_mcp_sha256` when available. A `null` field means unknown. If `startup_file_unchanged` or `same_bytes` is false, restart the service and [check the installation receipt](troubleshooting.en.md#receipt).
 3. Require `mode=readonly`, `management_enabled=false` and `execution_enabled=false`. Check `tools/list` for `taffish_plan_install`. Both `taffish_install_app` and `taffish_start_approved_run` should be absent. Stop if the mode is missing or the tools disagree.
 4. Ask the assistant to check the environment and configuration paths on this connection without making changes. Compare `taffish_check_environment` and `taffish_get_config_paths` with your terminal.
+
+<a id="first-query"></a>
+
+### Try an offline lookup
+
+> Use only `taffish_read` to look up the first required positional argument in the built-in help. Cite the section you used. Do not refresh the Index, install Apps or run them.
+
+Ask the assistant to call `taffish_get_help` with `topic=arguments`. With one-based numbering, look for `::$1::`. This verifies access to local help through the client without installing any Apps. If your build lacks a named section, [page through the topic](taffish-mcp.en.md#resources).
+
+For App questions, inspect the tool definitions on this connection first. When `compact` is available, try a [task-based search](taffish-mcp.en.md#find-apps). Omit unsupported fields on older servers.
 
 ## Troubleshooting
 

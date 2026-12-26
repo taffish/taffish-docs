@@ -1,10 +1,11 @@
 """Run with Python 3.11+: python3 -B tests/check_docs.py [--bin-dir /path/to/bin].
 
-Offline. With the three TAFFISH 0.13.0 commands in --bin-dir, the optional mode
+Offline. With the three TAFFISH 0.13.1 commands in --bin-dir, the optional mode
 also tests the sample index, compiles TAF snippets, builds a temporary wrapper
 and queries a read-only MCP subprocess. No real container engine is needed.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import tomllib
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = "0.13.1"
 FENCE = re.compile(r"^```(\w*) *\n(.*?)^``` *$", re.M | re.S)
 LINK = re.compile(r"\[[^\]\n]+\]\(([^)\n ]+)\)")
 errors = []
@@ -152,6 +154,13 @@ def audit():
                     check(config["env"]["TAFFISH_MCP_MODE"] == "readonly",
                           f"{path.name}: expected readonly stdio example")
         if path.name.startswith("quick-start."):
+            lines = [line for block in code(text, "sh") for line in block
+                     if line.startswith("(f=$(mktemp)")]
+            check(len(lines) == 2 and all(
+                f"/v{VERSION}/install/{script} " in line and
+                line.endswith(f'&& sh "$f" --user --version {VERSION})')
+                for line, script in zip(lines, ("install-taffish.sh", "install-taffish.gitee.sh"))),
+                f"{path.name}: pin both installers and packages to {VERSION}")
             installs = [line.split() for blk in code(text, "sh") for line in blk
                         if line.startswith("taf install ") and line.endswith(" augustus")]
             check(len(installs) >= 2 and "--dry-run" in installs[0]
@@ -216,6 +225,55 @@ def cli_examples(directory, tmp, env):
             data = json.loads(taf("info", "--json", target))
             check(data["version_id"] == key and data["command"]["name"] == command,
                   f"{target}: unexpected selection")
+    matches = json.loads(taf("search", "sequence-search", "--compact", "--json"))
+    check(len(matches) == 1 and matches[0]["name"] == name
+          and "meta.category" in matches[0]["matched_fields"], "search by task")
+
+    # Recreate the three releases in Quick Start, independently of today's Hub.
+    versions = {}
+    for version, release in (("0.30.8", 1), ("0.30.8", 2), ("0.30.9", 1)):
+        vid = f"{version}-r{release}"
+        versions[vid] = dict(name="gget", command={"name": "taf-gget"},
+                             version_id=vid, version=version, release=release)
+    index["packages"]["gget"] = dict(name="gget", command={"name": "taf-gget"},
+                                     latest="0.30.9-r1", versions=versions)
+    index["commands"]["taf-gget"] = dict(package="gget", version="0.30.9-r1")
+    # A synthetic task match for the CLI and MCP examples, absent from names.
+    qc = dict(name="demo", version="1", release=1, version_id="1-r1",
+              command={"name": "taf-demo"}, meta={"keywords": ["quality control"]})
+    index["packages"]["demo"] = dict(name="demo", latest="1-r1", command=qc["command"],
+                                     versions={"1-r1": qc})
+    index["commands"]["taf-demo"] = dict(package="demo", version="1-r1")
+    index_file.write_text(json.dumps(index), encoding="utf8")
+    taf("update", "--user", "--url", index_file)
+    selected = json.loads(taf("info", "gget", "0.30.8", "--compact", "--json"))
+    repeat = json.loads(taf("info", "gget", selected["selector"], "--json"))
+    check(selected["latest"] == "0.30.9-r1"
+          and selected["version_id"] == repeat["version_id"] == "0.30.8-r2",
+          "upstream version and exact selector must select the same revision")
+    matches = json.loads(taf("search", "quality control", "--limit", "3", "--compact", "--json"))
+    check(len(matches) == 1 and matches[0]["name"] == "demo"
+          and matches[0]["matched_fields"] == ["meta.keywords"], "search by keyword")
+
+    guide = (ROOT / "en/flow-dependencies.en.md").read_text(encoding="utf8")
+    mixed = guide.split('<a id="mixed-calls">')[1]
+    flow = tmp / "compare"
+    taf("new", flow.name, "--flow")
+    manifest = flow / "taffish.toml"
+    with manifest.open("a", encoding="utf8") as out:
+        out.write("\n" + snippets(mixed, "toml")[0])
+    (flow / "src/main.taf").write_text(snippets(mixed, "taf")[0], encoding="utf8")
+    for _ in range(2):
+        taf("build", cwd=flow)
+        taf("check", cwd=flow)
+        deps = tomllib.loads(manifest.read_text(encoding="utf8"))["dependencies"]
+        check(sorted(deps["taf-fastqc"]) == ["0.12.1-r1", "latest"],
+              "Flow rebuild lost the default or the pinned call")
+    preview = taf("compile", cwd=flow)
+    for launcher in ("taf-fastqc-v0.12.1-r1", "taf-fastqc"):
+        check(f"{launcher} --compile fastqc --version >" in preview,
+              f"{launcher}: check argument forwarding in the mixed Flow")
+    print("Checked metadata search, exact release selection and repeated Flow builds")
 
     # An image reference does not supply a Dockerfile. Refuse engine calls
     # even if a future CLI accidentally tries a build.
@@ -299,8 +357,8 @@ def examples(directory, tmp):
     for binary in ("taf", "taffish", "taffish-mcp"):
         result = subprocess.run([directory / binary, "--version"], check=True, cwd=tmp,
                                 env=env, text=True, capture_output=True, timeout=20)
-        check(result.stdout.split() == [binary, "0.13.0"],
-              f"{binary}: expected 0.13.0, got {result.stdout.strip()!r}")
+        check(result.stdout.split() == [binary, VERSION],
+              f"{binary}: expected {VERSION}, got {result.stdout.strip()!r}")
     if errors:
         return
     compile_all(directory, tmp, env)
@@ -332,7 +390,8 @@ def examples(directory, tmp):
             demo.write_text(source, encoding="utf8")
             result = subprocess.run([directory / "taffish", demo, *args], env=env, cwd=tmp,
                                     text=True, capture_output=True, timeout=20)
-            ok = (result.returncode != 0 if expected is None else
+            ok = (result.returncode == 1 and "$2" in result.stderr
+                  and "line 4, column 15" in result.stderr if expected is None else
                   result.returncode == 0 and expected in result.stdout)
             check(ok, f"{locale}: {token} {args}: unexpected compiler result")
     text = (ROOT / "en/taffish-mcp.en.md").read_text(encoding="utf8")
@@ -350,15 +409,19 @@ def examples(directory, tmp):
         ("tools/call", {"name": "taffish_check_outdated",
                         "arguments": {"target": "my-tool", "scope": "user"}}),
     ]
-    lines = []
-    for i, (method, params) in enumerate(requests):
-        msg = dict(jsonrpc="2.0", method=method, params=params)
-        if method != "notifications/initialized":
-            msg["id"] = i
-        lines.append(json.dumps(msg))
-    rpc = subprocess.run([directory / "taffish-mcp"], cwd=tmp, env=env, timeout=30,
-                         input="\n".join(lines) + "\n", text=True, capture_output=True, check=True)
-    replies = {msg["id"]: msg["result"] for msg in map(json.loads, rpc.stdout.splitlines())}
+
+    def exchange(batch):
+        lines = []
+        for i, (method, params) in enumerate(batch):
+            msg = dict(jsonrpc="2.0", method=method, params=params)
+            if method != "notifications/initialized":
+                msg["id"] = i
+            lines.append(json.dumps(msg))
+        rpc = subprocess.run([directory / "taffish-mcp"], cwd=tmp, env=env, timeout=30,
+                             input="\n".join(lines) + "\n", text=True, capture_output=True, check=True)
+        return {msg["id"]: msg["result"] for msg in map(json.loads, rpc.stdout.splitlines())}
+
+    replies = exchange(requests)
     tools = {tool["name"] for tool in replies[2]["tools"]}
     version = replies[3]["structuredContent"]
     check({"taffish_get_app_interface", "taffish_plan_invocation"} <= tools
@@ -379,7 +442,41 @@ def examples(directory, tmp):
                   and item["status"] == "unavailable" and item["reason"] == "private"
                   and {"active", "recommended", "cached", "requires_fetch"} <= item.keys()
                   for item in status["interfaces"]), "check software and per-version help separately")
-    print("Checked 0.13.0 commands, bilingual compiler examples and read-only MCP")
+    preview, = (json.loads(b) for b in snippets(text, "json") if '"source"' in b)
+    search, = (json.loads(b) for b in snippets(text, "json") if '"query"' in b)
+
+    def compile_request(**args):
+        return ("tools/call", {"name": "taffish_compile_source", "arguments": args})
+
+    # Compare each page with an independent full preview. Do not run the shell.
+    full = {k: v for k, v in preview.items() if k != "limit"}
+    result = exchange(requests[:2] + [
+        compile_request(**full), compile_request(**dict(preview, args=[])),
+        ("tools/call", {"name": "taffish_search_apps", "arguments": search}),
+    ])
+    missing = result[3]["structuredContent"]
+    check(result[3]["isError"] and not missing["ok"] and "$1" in missing["error"]["message"],
+          "missing input should fail before preview")
+    page = result[4]["structuredContent"]
+    check([row["name"] for row in page["matches"]] == ["demo"]
+          and page["nextOffset"] is None, "MCP task search differs from the CLI")
+    shell = result[2]["structuredContent"]["shell"]
+    check('cat "demo reads.txt"' in shell, "the preview should preserve one filename")
+    digest = hashlib.sha256(shell.encode()).hexdigest()
+    size = preview["limit"]
+    offsets = range(0, len(shell), size)
+    pages = exchange(requests[:2] + [
+        compile_request(**preview, **({"offset": off, "shellSha256": digest} if off else {}))
+        for off in offsets])
+    for i, off in enumerate(offsets, 2):
+        part = pages[i]["structuredContent"]
+        end = off + size
+        check(part["ok"] and part["offset"] == off and part["shellSha256"] == digest
+              and part["shellPart"] == shell[off:end] and part["bytes"] == len(shell.encode())
+              and part["nextOffset"] == (end if end < len(shell) else None),
+              f"invalid shell preview at offset {off}")
+    print(f"Checked {len(offsets)} MCP preview pages against the full shell")
+    print(f"Checked {VERSION} commands, bilingual compiler examples and read-only MCP")
 
 
 if __name__ == "__main__":

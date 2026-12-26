@@ -4,12 +4,13 @@
 
 > “Check my installed Scanpy 1.13.1-r1. Which option lists the available datasets? Preview the call and stop before running it.”
 
-One `readonly` connection to `taffish-mcp`, the local stdio server bundled with TAFFISH, is enough to answer this question. This guide covers **TAFFISH 0.13.0**. Check the server your client actually uses.
+One `readonly` connection to `taffish-mcp`, the local stdio server bundled with TAFFISH, is enough to answer this question. This guide covers **TAFFISH 0.13.1**. Check the server your client actually uses. For 0.13.0, see the [previous guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/taffish-mcp.en.md).
 
 ## Table Of Contents
 
 - [When to use it](#when-to-use-it) · [Installation and verification](#installation-and-verification) · [Client configuration](#mcp-client-configuration)
 - [Modes and tools](#current-tool-surface) · [Offline reference](#resources) · [Prompts](#prompts)
+- [Discover Apps](#find-apps) · [Read a long preview and correct a draft](#shell-pages)
 - [Look up usage and preview a call](#typical-workflows) · [Execution and approval](#safety-model) · [Troubleshooting](#troubleshooting) · [Current boundaries](#current-boundaries)
 
 ## When to use it
@@ -82,10 +83,10 @@ In any mode, call `taffish_check_outdated` with `{"target":"scanpy","scope":"use
 
 Find the release in `interfaces` by `name` and `version_id`. Check `status` and `reason`, then compare the `active` description with the one `recommended` by the Index. For a Catalog recommendation, `cached` tells you whether the ZIP is already on disk and `requires_fetch` whether an update needs to download it. A cached ZIP does not imply activation.
 
-Only the CLI can update a description on its own or repair an installation. Preview in the original installation scope, adding `--system` for a system installation. Replace `APP` and `VERSION-ID` with the package name and full version including `-rN`. If the ID itself starts with a lowercase `v`, prefix it with another `v`.
+Only the CLI can update a description on its own or repair an installation. Preview in the original installation scope, adding `--system` for a system installation. Use the package name and a full version selector including `-rN`. If `version_id` in the [compact result](app-interfaces.en.md#pin-release) matches the installed release, copy `selector` into `SELECTOR` below.
 
-- **Update only the description:** `taf upgrade --interfaces APP VERSION-ID --dry-run`. After checking the recommendation and obtaining permission, replace `--dry-run` with `--yes`.
-- **Repair a damaged installation:** `taf install APP VERSION-ID --repair --dry-run`. Remove `--dry-run` only with separate authorization. Never substitute a forced install or uninstall through MCP for repair.
+- **Update only the description:** `taf upgrade --interfaces APP SELECTOR --dry-run`. After checking the recommendation and obtaining permission, replace `--dry-run` with `--yes`.
+- **Repair a damaged installation:** `taf install APP SELECTOR --repair --dry-run`. Remove `--dry-run` only with separate authorization. Never substitute a forced install or uninstall through MCP for repair.
 
 <a id="resources"></a>
 
@@ -111,6 +112,24 @@ Read `taffish://mcp/tools` for schemas and `taffish://mcp/safety` for permission
 
 Use `prompts/list` to discover templates and `prompts/get` to retrieve one. Try `inspect-taffish-app` for an App, `explain-taf-source` for source or `debug-taffish-project` for troubleshooting. `prepare-taffish-publish` guides prepublication checks only. Prompts grant no write or execution permissions.
 
+<a id="find-apps"></a>
+
+## Find an App by task
+
+If you know the task, such as quality control, search the local Index. If you already know the release, look it up directly. Check each tool’s input schema in `tools/list` first. Older servers can ignore unknown fields. If `compact` is unavailable, omit it and narrow the query.
+
+Pass these tool arguments to `taffish_search_apps`.
+
+```json
+{"query":"quality control","scope":"user","compact":true,"limit":3}
+```
+
+- Compare purposes and versions in `matches`. Each `matched_fields` array names matching metadata fields. To check exact keyword membership, inspect `meta.keywords` with `taffish_get_app_info`. If absent, omit `compact` and check `record.meta.keywords`.
+- Compact search defaults to five rows per page. This example asks for three. Keep the query, scope and page size fixed. Pass `nextOffset` as `offset` until you find the target or receive `null`. Restart after an Index refresh. Compact `taffish_list_apps` pages also count records, returned in `items`. Use `mode=online` for the local Index or `mode=local` for installations.
+- For a known release, pass `{"target":"gget","version":"0.30.8-r2","compact":true}` to `taffish_get_app_info`. Compare the selected `version_id` with the recommended `latest`. If you only know the upstream version, [resolve the release in the CLI](app-interfaces.en.md#pin-release) and pass `selector` as the MCP `version`. Check installation separately with `taffish_locate_app` in the same scope.
+
+A search hit cannot confirm an option. For an empty result, first check whether the Index is readable, then try a more specific term or synonym.
+
 <a id="typical-workflows"></a>
 
 ## From local help to a call preview
@@ -123,7 +142,7 @@ Pass the following to both `taffish_locate_app` and `taffish_get_app_interface`:
 {"target":"scanpy","version":"1.13.1-r1","scope":"user"}
 ```
 
-The first locates the installation. The second reads its active `help-v1` description offline, even without writable temporary storage. Check `version_id` and `app.version`. Query `scope: "system"` separately for shared installations, even if the service itself comes from a shared directory. In `taffish_get_app_info`, `record.interface` is the local Index recommendation. It cannot confirm installation or activation. Before attributing a commit to a local App, check `trust.origin_kind` and `trust.source_commit_verified` in `taffish_inspect_app`.
+The first locates the installation. The second reads its active `help-v1` description offline, even without writable temporary storage. Check `version_id` and `app.version`. Query `scope: "system"` separately for shared installations, even if the service itself comes from a shared directory. In the full `taffish_get_app_info` result, `record.interface` is the local Index recommendation. It cannot confirm installation or activation. Before attributing a commit to a local App, check `trust.origin_kind` and `trust.source_commit_verified` in `taffish_inspect_app`.
 
 Keep the packaging revision (`-rN`). Alternatively, use the returned `artifact_name` as `target` and omit `version`. One leading lowercase `v` in `version` is stripped as a tag prefix. If the actual version ID is `v1.2.3-r1`, send `vv1.2.3-r1`.
 
@@ -131,9 +150,10 @@ Keep the packaging revision (`-rN`). Alternatively, use the returned `artifact_n
 
 Continue with `taffish_get_app_interface`. Keep `target`, scope and version, and pass back `interfaceSha256` and `provenanceSha256` to pin the description and its source evidence. This lookup tool rejects a field named `appRef`.
 
-1. Choose `entry` from `entries[].id`. Only a declared `#main` can be the default. If this version returns `#datasets`, select it to list scenarios and parameters. Use each complete ID or key, even if it exceeds 512 characters.
-2. Copy `scenarios[].key` and `parameters[].id`. Add `"scenario":"list"` and `"parameter":"listDatasets"` to check the switch, rules and expected results for this use. A parameter-only lookup omits the scenario. Check types, defaults and rules to determine required inputs. `common` highlights frequent inputs.
-3. Repeat the original selectors and digests on the same connection. Pass `nextOffset` and `nextCursor` as `offset` and `cursor` until `nextCursor=null`. A `fragment` can advance the cursor without changing the offset. Join all fragments of that page in order and verify `frameSha256` over the combined UTF-8 bytes before parsing. Drop `queryId`, `cursor` and `offset` when changing the selection or restarting an expired query.
+1. When available, use `"compact":true` to find entries, parameter IDs and scenario keys. Confirm `profile` is `help-v1`. Compare the full App release in `app.version` and the description revision in `revision` separately. If `explicitEntryRequired=true`, select an entry explicitly. Only a declared `#main` can be the default. Choose `entry` from `entries[].id`. If this release returns `#datasets`, select it to list scenarios and parameters. Pass each key in full even when it exceeds 512 characters.
+2. Copy `scenarios[].key` and `parameters[].id`. A compact parameter page retains the definition and `defaultLexemes` but may omit full rules and risks. Before planning, omit `compact` and check the full scenario with `"entry":"#datasets"`, `"scenario":"list"` and `"parameter":"listDatasets"`. A parameter-only lookup omits the scenario. Check types, defaults and rules to determine required inputs. `common` highlights frequent inputs.
+3. If the client truncates a response and the tool supports `pageBytes`, try 2048 and restart. This bounds an encoded page or fragment. The protocol adds overhead. To continue, keep the original selectors, `compact`, `pageBytes` and digests on the same connection. Leave omitted options out. Pass `nextOffset` and `nextCursor` as `offset` and `cursor` until `nextCursor=null`.
+4. With a `fragment`, the cursor can advance even when the offset stays fixed. Join the fragments of that page in order and verify `frameSha256` over its UTF-8 bytes before parsing. Drop `queryId`, `cursor` and `offset` after changing the selection or page size or when a cursor expires. If a digest changes, check the source again and replan.
 
 ### 3. Preview the combination
 
@@ -152,7 +172,7 @@ If your installation returned that entry and scenario, replace both digest place
 }
 ```
 
-`--list-datasets` is the CLI option. `listDatasets` is the parameter ID. Do not send `{"--list-datasets":"true"}` or use `args` for an App plan. Preserve types, including `0` and `false`. Omit unspecified inputs. Examples are not automatic defaults.
+`--list-datasets` is the CLI option. `listDatasets` is the parameter ID. Do not send `{"--list-datasets":"true"}` or use `args` for an App plan. Preserve types, including `0` and `false`. Omit unspecified inputs. A CWL default applies to an omitted key and to an explicit `null`, but only the latter counts as `supplied`. Examples never set defaults automatically.
 
 Read the outer `status` and `executionEligible` in `structuredContent`. A valid preview may omit `ok`. Even `isError=false` can accompany missing inputs or invalid values.
 
@@ -163,9 +183,23 @@ Read the outer `status` and `executionEligible` in `structuredContent`. A valid 
 ### 4. Check a wrapper, script or Flow separately
 
 - For a wrapper preview, pass the same `target`, version and scope plus `"args":["scanpy-prepare-datasets","--list-datasets"]` to `taffish_compile_app_invocation`. It needs a matching local Index record and installed source. Success means `compiled=true`, `executed=false` and `app_option_validity=unknown`. It cannot overturn a failed parameter check.
-- Check drafts with `taffish_validate_source` and `taffish_compile_source`. Read `structuredContent.ok`, the error message and any `error.hint`. For example, `cat ::$1::` under `<taffish>` fails validation without the first value. With `"args":["demo reads.txt"]` it compiles to `cat demo reads.txt`, where the shell splits the filename. See the [TAF tutorial](taf-script-tutorial.en.md).
+- Check a draft with `taffish_validate_source` or preview it with `taffish_compile_source`. See the [repair example](agent-skill.en.md#check-draft) and [TAF tutorial](taf-script-tutorial.en.md).
 - In `taffish_inspect_project`, confirm `project.ok` before treating `paths.main_file` as the entry. If the check fails, inspect `[package].main` in `taffish.toml`. The resource `taffish://project/current/src/main.taf` always refers to that literal path.
 - For a saved script or project, use `taffish_plan_invocation` with `kind: "file"` and `path`, or `kind: "project"` and `startDir`. `args` is a string array. Declare files in `inputs` and `outputs`. Set `stdin` to an input file or omit it for EOF. Protocol input is never passed through.
+
+<a id="shell-pages"></a>
+
+#### Check the generated shell page by page
+
+Check that `taffish_compile_source` advertises paging, then pass these arguments. This example deliberately limits pages to eight characters to demonstrate paging. For a short preview, omit `limit` and `offset` to read `shell` directly.
+
+```json
+{"source":"<shell>\ncat \"::$1::\"\n","args":["demo reads.txt"],"limit":8}
+```
+
+1. Check both `isError` and `structuredContent.ok`. Changing `args` to `[]` should produce a missing `$1` error. Restore the argument and try again. For syntax errors, look for `error.line`, `error.column`, `error.message` and any `error.hint`.
+2. Each call recompiles the input. Keep the source, arguments and page size fixed. Send back `shellSha256` and pass `nextOffset` as the next `offset` in characters, stopping at `null`. Use the same procedure with `path` for `taffish_compile_file`.
+3. Join `shellPart` values in order. Check the full UTF-8 byte count against `bytes` and the SHA-256 digest against `shellSha256`. If the preview changes, discard all parts and start again. Look for `cat "demo reads.txt"` in the complete preview. Removing the double quotes from the source may still compile, but the shell would split the filename. Never execute the fragments or the combined preview.
 
 **Trace a Flow without running it.**
 

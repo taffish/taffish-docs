@@ -2,7 +2,7 @@
 
 [English](../en/index-json-spec.en.md) | [中文](index-json-spec.cn.md)
 
-TAFFISH Index JSON 是 TAFFISH Hub 的机器可读数据格式。`taf update` 下载它，`taf install` 读取它，`taffish.github.io` 展示它。
+TAFFISH Hub 用同一份索引生成网页和分发软件。`taf update` 获取索引，`taf info` 和 `taf install` 读取所选范围的本地快照。本文按 TAFFISH 0.13.1 解释客户端行为。使用旧版请查[0.13.0 规范](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/index-json-spec.cn.md)。
 
 当前 schema version：
 
@@ -16,8 +16,10 @@ taffish.index/v1
 - [顶层结构](#顶层结构)
 - [`counts`](#counts)
 - [`packages`](#packages)
-- [version record](#version-record)
+- [选择软件版本](#select-release)
+- [精简查询与再次选版](#compact-query)
 - [逐版参数资料](#interface-source)
+- [version record](#version-record)
 - [meta](#meta)
 - [metadata overrides](#metadata-overrides)
 - [container、smoke 与 trust](#containersmoke-与-trust)
@@ -54,7 +56,7 @@ canonical source records。仓库 URL 重写属于本地 `taf` 配置，不属�
 
 `index/index.json` 是完整索引。包分片直接包含该包的记录。要解析分片中的参数库绑定，还需从同一提交的完整索引取得 `interface_source`。
 
-TAFFISH 0.13.0 的 `taf update` 接受本地路径、`file://` 和 HTTP(S) 地址。它校验主索引，保存快照，再替换所选范围的 `index/current.json`。主索引校验失败时退出 1，旧索引保留。主索引保存成功后，若可选的参数库清单同步失败，命令会向标准错误输出警告，退出码仍为 0。此步骤不下载逐版 ZIP。
+`taf update` 接受本地路径、`file://` 和 HTTP(S) 地址。它校验主索引，保存快照，再替换所选范围的 `index/current.json`。主索引校验失败时退出 1，旧索引保留。主索引保存成功后，若可选的参数库清单同步失败，命令会向标准错误输出警告，退出码仍为 0。此步骤不下载逐版 ZIP。
 
 ## 顶层结构
 
@@ -153,11 +155,11 @@ package entry 字段：
 | `command.name` | string | 命令基础名。 |
 | `versions` | object | version id 到 version record 的映射。 |
 
-<a id="interface-source"></a>
+<a id="select-release"></a>
 
-## 逐版参数资料
+## 选择软件版本
 
-先选软件。TAFFISH 0.13.0 的 `taf info` 和普通索引安装 `taf install`（含 `--dry-run`）依次按包名、命令名、带版本号的启动器名查找目标。
+`taf info` 和普通索引安装 `taf install`（含 `--dry-run`）依次按包名、命令名、带版本号的启动器名查找目标。
 
 | 查询 | 采用的发行版 |
 | --- | --- |
@@ -168,7 +170,33 @@ package entry 字段：
 
 指定版本无匹配时不会回退。完整 ID 的语法优先。若上游版本恰好叫 `1-r2`，查它的第一个包装修订要写 `1-r2-r1`。按上游版本查询时保留大小写和开头的 `v`。单独传入完整 ID 时，开头一个小写 `v` 会当作标签前缀去掉。索引键为 `v1.0-r1` 时，选择值应写成 `vv1.0-r1`。
 
-若第二项既能匹配上游版本又是独立目标，请分开查询或使用带版本号的启动器名。依赖、本地查询、修复、卸载和 MCP 指定具体版本时使用完整 ID。本地命令别名可能指向另一个已安装版本。
+若第二项既能匹配上游版本又是独立目标，请分开查询或使用带版本号的启动器名。依赖、本地查询、修复、卸载和 MCP 指定具体版本时须精确到包装修订。本地命令别名可能指向另一个已安装版本。
+
+<a id="compact-query"></a>
+
+## 精简查询与再次选版
+
+从 0.13.1 起，`taf search` 和 `taf info` 支持 `--compact`。单独使用时显示简短文本，加 `--json` 可读取下表中的字段。省略 `--compact` 时保留原有 JSON 结构。精简结果是 CLI 的输出，索引文件仍使用 `taffish.index/v1`。
+
+```sh
+taf search "quality control" --limit 3 --compact --json
+taf info gget 0.30.8 --compact --json
+```
+
+| 查询 | 结构 | 字段 |
+| --- | --- | --- |
+| `search` | 数组，无匹配时为 `[]` | `name`、`command`、`kind`、`version_id`、`summary`、`matched_fields` |
+| `info` | 单个目标为对象，多个目标为数组 | `name`、`command`、`kind`、`version_id`、`summary`、`latest`、`selector`、`versions` |
+
+第一行按用途查找，最多返回三项。`matched_fields` 只列命中的 [`meta` 字段](#meta)。仅包名命中时它可以为空。推荐记录缺失或身份不符时，只检索包级字段，`version_id` 为 `null`。两条命令的 `summary` 优先取 `meta.summary`，为空时取 `meta.description`。摘要最多 160 个字符（含截断时的 `…`），无文本时为 `null`。要核对来源提交、镜像或参数资料绑定，请去掉 `--compact`，用 `taf info --json` 查看完整记录。
+
+第二行选择 gget 的一个具体发行版。假设 `versions` 包含 `0.30.9-r1`、`0.30.8-r2`、`0.30.8-r1`，且 `latest` 为 `0.30.9-r1`，这次选中的 `version_id` 就是 `0.30.8-r2`。**记录和依赖声明保留原始 `version_id`，再次查询或预演安装时传入 `selector`。** 例如 `taf info gget 0.30.8-r2`。
+
+两者通常相同。若 ID 以小写 `v` 或 `-` 开头，或形似带版本号的启动器，`selector` 会多一个前导 `v`，避免误读。比如 `v1.0-r1` 对应 `vv1.0-r1`，`-2.4-r12` 对应 `v-2.4-r12`。用 MCP 按包名指定版本时，也将这个选择值传给 `version`。
+
+<a id="interface-source"></a>
+
+## 逐版参数资料
 
 选定发行版后，在**同一份快照**中读取 `packages[name].versions[version_id].interface` 和顶层可选字段 `interface_source`。两者是 `taffish.index/v1` 的增补，旧客户端可以忽略。资料是否可用不影响软件选版。
 
@@ -302,7 +330,7 @@ package entry 字段：
 
 ## meta
 
-`meta` 来自 `taffish.toml` 中的 `[meta]` 或索引维护者补充的元数据。Hub 网页用它检索、分类和展示。安装器将它视为可选字段。TAFFISH 0.13.0 的本地 `taf search` 不搜索这些字段。
+`meta` 来自 `taffish.toml` 中的 `[meta]` 或索引维护者补充的元数据。Hub 网页用它检索、分类和展示。安装器将它视为可选字段。0.13.0 的本地搜索忽略这些字段。从 0.13.1 起，`taf search` 还检索包的推荐版本中下列六个字段，忽略缺失或类型不符的值，数组中只匹配字符串。要核对历史发行版，请用 [`taf info`](#select-release)。
 
 当前字段：
 
@@ -483,7 +511,7 @@ report schema：
 
 省略 `dependencies`、写为 `null` 或 `{}` 均表示无依赖。依赖值为数组时，数组须非空，每一项都要满足。安装器递归处理依赖并检查循环。
 
-单个目标的依赖值为 `null`、`"latest"`、`"*"` 或 `""` 时，TAFFISH 0.13.0 请求该目标的默认版本。没有默认推荐时，须指定完整版本 ID。官方 Flow 应使用含包装修订号的完整 ID 锁定依赖。
+单个目标的依赖值为 `null`、`"latest"`、`"*"` 或 `""` 时，安装器请求该目标的默认版本。没有默认推荐时，须指定完整版本 ID。官方 Flow 应使用含包装修订号的完整 ID 锁定依赖。
 
 ## upstream 省略规则
 

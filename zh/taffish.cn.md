@@ -6,7 +6,7 @@ TAFFISH 把生物信息学工具和轻量流程封装成带版本号的 shell �
 固定使用 FastQC 0.12.1 的第 1 个 TAFFISH 包装修订。升级到其他修订后，只要保留这版安装，
 旧脚本仍可调用它。结果能否重现还取决于输入、参数、数据库、运行环境等条件。
 
-**适用版本为 TAFFISH 0.13.0。** 请用 `taf --version` 核对本机版本，并查阅 [Core 发布页](https://github.com/taffish/taffish/releases)。仍在使用 0.12.0 时，请参阅[对应文档](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
+**TAFFISH 0.13.1** · 用 `taf --version` 核对本机版本。[Core 发布页](https://github.com/taffish/taffish/releases) · 旧版文档 [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)
 
 三个命令各有分工：
 
@@ -19,7 +19,7 @@ TAFFISH 把生物信息学工具和轻量流程封装成带版本号的 shell �
 - [设计目标](#设计目标)
 - [安装](#安装)
 - [用户级与系统级作用域](#用户级与系统级作用域)
-- [`taffish` 编译器](#taffish-编译器)
+- [`taffish` 编译器](#taffish-编译器) · [定位编译错误](#compiler-feedback)
 - [`.taf` 文件结构](#taf-文件结构)
 - [参数语法](#参数语法)
 - [内置运行标签](#内置运行标签)
@@ -34,8 +34,7 @@ TAFFISH 把生物信息学工具和轻量流程封装成带版本号的 shell �
 
 ## 设计目标
 
-TAFFISH 的目标不是替代 shell、容器、包管理器或 workflow engine，而是通过
-可执行包模型，让工具调用更稳定、更易迁移，并且仍可作为普通 shell 命令直接使用：
+把分析脚本交给同事时，对方可以从带版本的命令名看出你用了哪个版本，在另一台满足运行条件的机器上安装同版工具，再按需要修改输入和参数。TAFFISH 用可执行包描述命令的用法和运行条件。
 
 - 每个 app 有明确的名称、版本、release 和命令名。
 - 每个 app 的运行逻辑写在 `.taf` 文件里。
@@ -44,14 +43,14 @@ TAFFISH 的目标不是替代 shell、容器、包管理器或 workflow engine�
 - 每个 app 可以被 TAFFISH Hub 索引，并通过 `taf update` / `taf install` 安装。
 - flow app 可以声明并调用其他 taf app，完成轻量组合。
 
-TAFFISH 不是通用工作流引擎。Nextflow、Snakemake 等系统仍可负责 DAG 编排、
+Nextflow、Snakemake 等系统仍可负责 DAG 编排、
 调度、缓存与流程级可复现，并把已安装的 `taf-*` 命令作为普通 shell 命令调用。
 
 ## 安装
 
-首次使用请按[快速开始：安装](quick-start.cn.md#install)选择平台、来源和安装范围，
-配置 `PATH` 并核对程序来源。升级或回退前先看[迁移检查](quick-start.cn.md#migration)，
-尤其要检查共享历史文件和个人命令目录的符号链接。
+首次使用请按[快速开始](quick-start.cn.md#install)选择平台、来源和安装范围。标准个人安装在交互式 Bash 或 Zsh 中会按需设置 `PATH`。希望自行管理时加 `--no-modify-path`。升级或回退前先看[迁移检查](quick-start.cn.md#migration)，尤其要检查共享历史文件和个人命令目录的符号链接。
+
+安装完成后打开新终端，或按安装器提示设置当前终端的 `PATH`，再检查三个程序。
 
 ```sh
 command -v taf
@@ -114,7 +113,7 @@ taffish --version
 taffish --help
 ```
 
-最小 `.taf` 文件：
+将下面的最小示例保存为 `hello.taf`。
 
 ```taf
 <shell>
@@ -127,7 +126,25 @@ echo "hello from TAFFISH"
 taffish hello.taf
 ```
 
-`taffish` 默认只输出生成后的 shell 脚本，不直接执行。实际执行通常由 `taf run` 或构建后的 `taf-*` 命令完成。
+`taffish` 输出生成的 shell 脚本。检查其中的 `echo` 行即可。实际执行通常由 `taf run` 或构建后的 `taf-*` 命令完成。
+
+<a id="compiler-feedback"></a>
+
+### 定位编译错误
+
+以下示例只编译，不会读取示例数据文件。第一条故意省略必填的位置参数，预期退出码为 1。
+
+```sh
+printf '%s\n' '<shell>' 'cat "::$1::"' | taffish --
+```
+
+0.13.1 的诊断指出第 2 行第 6 列的 `::$1::` 缺少参数。保留占位符，把带空格的路径作为一个参数传入，再编译一次。
+
+```sh
+printf '%s\n' '<shell>' 'cat "::$1::"' | taffish -- 'demo reads.txt'
+```
+
+应看到 `cat "demo reads.txt"`。用自己的脚本时，按诊断提供的行列和提示检查源码、调用参数与生成的 shell。再试试为[输入和输出分别传参](taf-script-tutorial.cn.md#diagnose)。
 
 ## `.taf` 文件结构
 
@@ -614,8 +631,9 @@ taf info fastqc 0.12.1
 taf install --dry-run fastqc 0.12.1-r1
 ```
 
-不指定版本时使用包的推荐版或命令的默认版。`taf info` 和普通索引安装 `taf install` 接受上游版本：
-按原文精确匹配，选择包装号最大的已收录版本（包括预发布，`r10` 高于 `r2`），找不到就报错。
+只知道用途时可[按关键词搜索](taffish-hub.cn.md#local-search)。0.13.1 的 `taf search` 会检索推荐版本的元数据，匹配范围和结果顺序可能与旧版不同。脚本需要固定版本时，用 [`taf info --compact --json`](index-json-spec.cn.md#compact-query) 核对 `version_id`，下次用返回的 `selector` 指定该版本。
+
+不指定版本时使用包的推荐版或命令的默认版。`taf info` 和普通索引安装 `taf install` 也接受上游版本。两者按原文精确匹配，选择包装号最大的已收录版本（包括预发布，`r10` 高于 `r2`），找不到就报错。
 如需锁定某次包装，写全 `0.12.1-r1` 或用 `taf-fastqc-v0.12.1-r1`。
 批量安装先检查所有直接目标；后续下载或构建失败时，已装好的项目可能保留。
 
@@ -694,8 +712,9 @@ taf history
 }
 ```
 
-用 `taffish_get_version` 和 `tools/list` 确认模式和工具。只读连接仍可读取本机数据。例如，`taffish_list_history` 只查当前用户的历史，分享前请核对路径和参数中是否包含敏感信息。
-按安装范围和完整版本查询 `taffish_get_app_interface`，再用 `taffish_plan_invocation` 预览。
+用 `taffish_get_version` 和 `tools/list` 确认模式和工具。只读连接仍可读取本机数据。例如，`taffish_list_history` 只查当前用户的历史，读取前须获许可，分享前请核对路径和参数中是否包含敏感信息。
+
+如果 `taffish_search_apps` 声明支持 `compact`，可用精简分页查本机索引。找到候选后还须确认已安装的版本和范围。用 `taffish_get_app_interface` 核对该版参数，按需查单个参数。在判断组合限制和风险前，读取对应的完整规则，再用 `taffish_plan_invocation` 预览。
 预览、执行资格、用户批准和实际运行是不同状态。
 
 - `readonly`：允许查询、编译和预演，禁止管理写入和执行。
@@ -721,7 +740,7 @@ taf config --user
 taf config path --user
 ```
 
-GitHub 安装器默认跳过配置初始化。Gitee 安装器默认尝试创建 `china` 配置，已有文件时不会自动覆盖。只有上述路径还没有文件且需要写入 GitHub 配置时，才运行下面的命令。
+GitHub 安装器默认沿用内置设置或已有配置。Gitee 安装器默认在缺少配置时创建 `china` 配置。切换下载站点不会自动改写已有配置。正常保留文件时可看到 `config=skipped`，若显示 `config=warning`，先检查路径和现有配置。只有上述路径还没有文件且需要写入 GitHub 配置时，才运行下面的命令。
 
 ```sh
 taf config init --user --github
@@ -778,7 +797,7 @@ taffish-mcp
 - [贡献指南](https://github.com/taffish/taffish/blob/main/CONTRIBUTING.md)
 - [安全策略](https://github.com/taffish/taffish/blob/main/SECURITY.md)
 
-0.13.0 源码随附 Han Lisp 0.5.1。预构建程序不需要另外安装 Han。
+0.13.1 源码随附 Han Lisp 0.5.1。预构建程序不需要另外安装 Han。
 macOS 发行构建使用关闭 core 压缩支持的 SBCL，普通 Homebrew SBCL 构建仍可能需要 `zstd`。
 Linux x86-64 发行构建使用 LispWorks，运行时条款另列；目标环境除 glibc 2.17 或更高版本外，
 还要检查内核及宿主策略对 `getrandom`、带封印的 `memfd_create` 和 `/proc/self/fd` 的支持。
@@ -789,7 +808,7 @@ Han 使用 MIT 许可，其他捆绑组件遵循各自许可。
 
 ## TAFFISH app 项目结构
 
-0.13.0 的 `taf new` 生成以下基础结构：
+用 0.13.1 的 `taf new my-tool --tool` 创建项目后，可看到以下基础结构。
 
 ```text
 my-tool/

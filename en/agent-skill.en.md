@@ -2,7 +2,7 @@
 
 [English](agent-skill.en.md) | [中文](../zh/agent-skill.cn.md)
 
-**For TAFFISH 0.13.0.** After installation, check the path of the Skill your client actually loads. Multiple copies can coexist and discovery order varies by client.
+**For TAFFISH 0.13.1.** After installation, check the path of the Skill your client actually loads. Multiple copies can coexist and discovery order varies by client. For 0.13.0, see the [previous guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/agent-skill.en.md).
 
 ## Which entry point do I need?
 
@@ -22,9 +22,32 @@ The upstream version alone leaves the packaging revision open. [Check the public
 
 For a rerun, record the exact command, input checksums, image, backend, outputs and comparison criteria. The Skill includes a worksheet in `assets/handoff.md`. A matching version alone cannot establish that results match.
 
+<a id="check-draft"></a>
+
+## Ask an assistant to check a draft
+
+First [verify that the connection](#verify-the-connection) uses `readonly` mode. A server launched separately by the Skill inherits its own environment. A prompt cannot change its permissions.
+
+> Use Reproducible Bioinformatics to check the TAF below. The input filename is `demo reads.txt`. Explain the error, make the smallest correction and preview it through read-only MCP. Return the corrected TAF. Do not write files or run the script.
+
+The placeholder in this draft is missing its closing `::`.
+
+```text
+<shell>
+cat "::$1"
+```
+
+1. Ask the assistant to check the draft with `taffish_validate_source`. Read `error.message` and `error.hint`. Expect line 2, column 6 in this example. Correct the line to `cat "::$1::"`.
+2. Preview the revised draft with `taffish_compile_source`. If the compiler reports a missing `$1`, keep the required placeholder and pass `"args":["demo reads.txt"]`. Use one array element per path.
+3. Look for `cat "demo reads.txt"` in the generated shell. Both words should form a single filename. Repeat with another sample path containing a space. If the check still fails, report the step and retain the original error.
+
+This example covers ordinary spaces. Review quoting separately for other shell metacharacters. Without MCP, an assistant with permission to use the local terminal can compile a preview using the [TAF tutorial](taf-script-tutorial.en.md). If only the text is available, label the draft as uncompiled.
+
+For a Flow, ask “Where does the second step of this pipeline actually read from? Did the parent pass each argument containing spaces intact?” Compare the [generated shell and step arguments](taffish-mcp.en.md#shell-pages). Running a plan through MCP still requires [independent approval](taffish-mcp.en.md#safety-model).
+
 ## Find the Skill
 
-The 0.13.0 [platform packages](quick-start.en.md#install) include `reproducible-bioinformatics`. The installer manages one copy under `<TAFFISH_HOME>/share/skills/`. Standard personal installations link it from the two locations below. A [shared installation](system-administration.en.md) leaves personal directories alone. Use the installer's `--dry-run` to preview the paths.
+Starting with 0.13.0, [platform packages](quick-start.en.md#install) include `reproducible-bioinformatics`. The installer manages one copy under `<TAFFISH_HOME>/share/skills/`. Standard personal installations link it from the two locations below. A [shared installation](system-administration.en.md) leaves personal directories alone. Use the installer's `--dry-run` to preview the paths.
 
 ```sh
 readlink ~/.agents/skills/reproducible-bioinformatics
@@ -50,7 +73,7 @@ To create all links, pass `--skill-links all` without `--no-skill`.
 | `--no-skill` | Skip deployment and remember the choice for this home. Existing copies and links remain usable. |
 | `--with-skill` | Re-enable deployment and restore missing links, defaulting to `all`. Any explicit `--skill-links` choice, including `none`, also re-enables deployment. |
 
-Use the installer to update the Skill. Neither `taf update` nor `taf upgrade` updates it. Older or nonstandard packages, individual executable downloads, `--verify none` and personal installations as root skip deployment. Explicit requests to deploy in those cases fail. Check the [installation summary and receipt](troubleshooting.en.md#receipt) even if the commands work.
+When upgrading from 0.13.0, use the [0.13.1 installer](quick-start.en.md#migration) to update the Skill. The original 0.13.0 script recognizes only the Skill in the 0.13.0 package. Neither `taf update` nor `taf upgrade` updates it. Pre-0.13 or nonstandard packages, individual executable downloads, `--verify none` and personal installations as root skip deployment. Explicit requests to deploy in those cases fail. Check the [installation summary and receipt](troubleshooting.en.md#receipt) even if the commands work.
 
 ## Verify the connection
 

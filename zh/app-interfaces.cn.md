@@ -2,7 +2,7 @@
 
 [English](../en/app-interfaces.en.md) | [中文](app-interfaces.cn.md)
 
-想查一条命令，先选**实际使用的完整版本**。在 [Hub](https://taffish.github.io/zh/) 看公开用法；在本机用 `taf which` 核对安装。本文的参数资料命令适用于 TAFFISH 0.13.0。先看[快速开始](quick-start.cn.md#install)。
+想查一条命令，先选**实际使用的完整版本**。在 [Hub](https://taffish.github.io/zh/) 看公开用法；在本机用 `taf which` 核对安装。本文的参数资料命令适用于 TAFFISH 0.13.1。先看[快速开始](quick-start.cn.md#install)。使用 0.13.0 请看[对应指南](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/app-interfaces.cn.md)。
 
 ## 从一个参数查到一条命令
 
@@ -21,20 +21,25 @@
 
 `docs/interface.cwl` 是英文 `help-v1` 结构化描述。入口、参数类型、绑定、规则、代表性用法和副作用按该版记录；即使标为 `ready` 也可能声明部分覆盖。原版命令帮助仍有用。描述修订既不选择软件，也不改变包装命令。
 
+<a id="pin-release"></a>
+
 ## 先选软件，再看资料来源
 
-以下为个人安装示例，使用系统安装时，每条命令使用相同的 `--system` 范围。
+假设记录只写了 gget 的上游版本 `0.30.8`。要查这版有什么参数资料，先在当前索引中[确定包装修订](quick-start.cn.md#pin)。本例使用个人范围。系统范围的每次查询都要加 `--system`。
 
 ```sh
-taf update
-taf info gget
-taf info gget 0.30.8
-taf install --dry-run gget 0.30.8-r1
+taf info gget 0.30.8 --compact --json
 ```
 
-`taf info gget` 查询本地索引的默认推荐。如果推荐为空，用 `taf list --online --json` 查看该包的 `versions`，再指定版本。只有 `taf info` 和普通索引安装 `taf install`（含 `--dry-run`）支持按上游版本原文选版。若索引同时收录了 `0.30.8-r1` 和 `0.30.8-r2`，第二次查询按包装号选 r2，最后一行则只预演 r1。指定上游版本时也可能选到已收录的预发布。找不到匹配版本会报错。为本机查询、修复、卸载、MCP 或依赖指定具体版本时，请写完整版本 ID。
+若已收录的对应修订只有 r1 和 r2，`version_id` 会是 `0.30.8-r2`，即使推荐的 `latest` 已是 `0.30.9-r1`。这个选择无法证明旧分析当时使用了 r2。若原始记录还保留了带版本的命令，请以那条命令为准。
 
-在 `taf info APP VERSION-ID --json` 中查本版的[索引绑定](index-json-spec.cn.md#interface-source)。以下是不同路径的例子，补库后实际推荐可能变化：
+把原始 `version_id` 记入复现记录。用[精简查询](index-json-spec.cn.md#compact-query)返回的 `selector` 再查该版，也可将它传给 MCP 的 `version`。本例中，`selector` 是 `0.30.8-r2`。**省略 `--compact` 才能看到完整的[索引绑定](index-json-spec.cn.md#interface-source)。**
+
+```sh
+taf info gget 0.30.8-r2 --json
+```
+
+如果结果为 `"interface": null`，说明这份索引未为该版推荐结构化资料。使用 0.13.0 时直接查完整记录。下列版本说明三种情况，实际推荐会随索引更新而变化。
 
 - [gget 0.30.9-r1](https://taffish.github.io/ai/gget/index.json)：`bundled`，核对 App 发行提交中的描述。
 - [AGAT 1.7.0-r1](https://taffish.github.io/ai/agat/index.json)：`catalog`，按 Index 固定提交仅取该修订的 `interface.zip`，核验描述和审核记录。即使 App 自带旧描述，也按本版绑定选取。
@@ -56,7 +61,7 @@ taf upgrade --interfaces agat 1.7.0-r1
 - `outdated` 在 `items` 中报告软件状态。在 `interfaces` 中按 `name` 和 `version_id` 找到本版，对比已启用的 `active` 和推荐的 `recommended`。对于 Catalog 资料，`cached` 表示 ZIP 的缓存情况，`requires_fetch` 表示更新资料是否还需取件。即使软件状态为 `current`，已安装的旧版也可能有新资料。
 - 最后一行离线预演，也可写作 `taf upgrade --interfaces taf-agat-v1.7.0-r1`。若有更新且决定启用，运行 `taf upgrade --interfaces agat 1.7.0-r1 --yes`，再重复 `which`。软件版本、启动器和依赖不变。
 
-要连同历史版本一起检查，用 `taf upgrade --interfaces --all-installed --json`。在 `taffish.interface-upgrade/v1` 结果中逐项查看 `items[].status` 和 `items[].reason`。预演中的 `would-update` 表示可以尝试更新，`current` 表示无需变更。确认后加 `--yes` 才可取件和启用。执行结果中的 `updated` 表示已更新，`skipped` 表示跳过。出现 `failed` 时命令退出码为 1，已成功的更新保留。
+要连同历史版本一起检查，用 `taf upgrade --interfaces --all-installed --json`。在 `taffish.interface-upgrade/v1` 的 `items` 中用 `package_name` 和 `version_id` 定位，再看 `status` 和 `reason`。注意 `taf outdated --json` 的 `interfaces` 使用 `name` 表示包名。预演中的 `would-update` 表示可以尝试更新，`current` 表示无需变更。确认后加 `--yes` 才可取件和启用。执行结果中的 `updated` 表示已更新，`skipped` 表示跳过。出现 `failed` 时命令退出码为 1，已成功的更新保留。
 
 `taf update` 刷新索引并尝试核验清单，保留已启用的资料。普通安装遇到已装版本时不会自动刷新资料。`taf upgrade` 默认预演软件升级。本体确实损坏时再走[修复](troubleshooting.cn.md)。
 
@@ -67,6 +72,7 @@ taf upgrade --interfaces agat 1.7.0-r1
 - 若已安装 FastQC 0.12.1-r1，且索引明确记录 `"interface": null`，单版预演 `taf upgrade --interfaces fastqc 0.12.1-r1` 会报告 `missing`，退出码为 1。批量预演会跳过该项。软件仍可使用。
 - 若索引已保存但清单暂时不可达，命令会发出警告。完整的索引绑定仍可用于按需核验这份 ZIP。清单摘要不符或条目冲突会阻止采用相应资料。核对来源后重新运行 `taf update`。
 - 资料缺失或核验失败时，已成功的 App 安装及已核实的现用资料保留。更新会拒绝降低修订号或用同一修订号替换成不同正文。
+- 在 0.13.0 上遇到含小数的有效描述（如部分 BEDTools 或 BEDOPS 版本）被误报异常时，先在 0.13.1 中重新运行 `taf which` 和 `taf doctor` 核对，再判断是否需要修复。
 - `taf which` 报告安装记录异常时，检查安装收据。遇到 `inspection-failed`，先检查安装范围、路径和读取权限，再重试。检查完成后才能判断该范围是否装有这一版。
 - 报告错误时附完整版本、入口、修订、摘要、可公开的最小示例、预期与观察差异。可从 [Hub 的反馈入口](https://github.com/taffish/taffish.github.io/issues)说明是网页展示还是原文问题。移除私有路径、凭据和数据。
 

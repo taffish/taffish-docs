@@ -2,7 +2,7 @@
 
 [English](taf-flow-developer-guide.en.md) | [中文](../zh/taf-flow-developer-guide.cn.md)
 
-This guide covers design, testing and publication of official Flows. Start with the [dependency exercise](flow-dependencies.en.md#basic-form) to inspect a child call. Define the inputs, results, failure handling and optional arguments, then use the [Flow checklist](taf-flow-curation-checklist.en.md). Examples target Core 0.13.0. Official reporting, directory and test conventions go beyond what the compiler enforces.
+This guide covers design, testing and publication of official Flows. Start with the [dependency exercise](flow-dependencies.en.md#basic-form) to inspect a child call. Define the inputs, results, failure handling and optional arguments, then use the [Flow checklist](taf-flow-curation-checklist.en.md). Examples target Core 0.13.1. Official reporting, directory and test conventions go beyond what the compiler enforces.
 
 ## 1. What a flow is
 
@@ -301,7 +301,7 @@ Call dependencies from `src/main.taf`:
 [[taf: taf-multiqc-v1.35-r2 multiqc --version]]
 ```
 
-`taf check` checks existing declarations without editing them. Review the actual calls in the main file, preserve the original manifest, run `taf build` to synchronize, inspect the diff and repeat `taf check`. Building can remove stale entries and comments even if the command is current. See [dependency declarations](flow-dependencies.en.md#dependency-declaration) for multiple versions and versions containing `-v`.
+`taf check` checks existing declarations without editing them. Review the actual calls in the main file, preserve the original manifest, run `taf build` to synchronize, inspect the diff and repeat `taf check`. Building can remove stale entries and comments even if the command is current. See [dependency declarations](flow-dependencies.en.md#dependency-declaration) for multiple versions and versions containing `-v`. If you [compare a fixed version with a default](flow-dependencies.en.md#mixed-calls) during development, pin each call before publishing.
 
 More importantly, put `[[taf: ...]]` at the actual call site. Implement the flow
 as ordinary shell control flow first:
@@ -336,7 +336,7 @@ a tool app or data app, then call it from the flow through `[[taf: ...]]`.
 Group parameters into three layers:
 
 - Required: input files or sample sheet, references/databases/indexes, output directory.
-- Common: `--threads`, quality thresholds, `--keep-intermediate`, `--force`, `--resume`.
+- Common options include `--threads`, `--min-quality`, `--keep-intermediate`, `--force` and `--resume`.
 - Advanced: `@fastqc-step:`, `@align-step:`, `@count-step:`, `--dry-run`.
 
 Common, stable parameters that affect resources or result interpretation should

@@ -4,7 +4,7 @@
 
 Check three things separately: whether the download matches the release manifests, whether the installed App matches the chosen release, and who may read data or start a job. No one check answers all three.
 
-This guide covers 0.13.0. See [Quick start](quick-start.en.md#install) for platform requirements and installation commands pinned to this release. To let an assistant inspect a project, start with [read-only access](#mcp-and-ai-safety-boundaries).
+This guide covers TAFFISH 0.13.1. For 0.13.0, see the [previous guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/security-model.en.md). See [Quick start](quick-start.en.md#install) for platform requirements and installation commands pinned to this release. To let an assistant inspect a project, start with [read-only access](#mcp-and-ai-safety-boundaries).
 
 ## Table Of Contents
 
@@ -70,7 +70,7 @@ standard platform filename, including packages supplied through a mirror,
 Other custom bundles and explicit binary URLs do not automatically receive
 this archive-level protection.
 
-In a 0.13.0 platform package the archive check covers the bundled Skill, its scripts and the runtime notices. The inner manifest checks only the three program files selected for the platform. The installer creates the service binding and discovery links locally. [Verify the Skill copy](agent-skill.en.md) your client loads. Neither `--skill-links none` nor `--no-skill` disables an existing link.
+Starting with the 0.13.0 platform packages, the archive check covers the bundled Skill, its scripts and the runtime notices. The inner manifest checks only the three program files selected for the platform. The installer creates the service binding and discovery links locally. [Verify the Skill copy](agent-skill.en.md) your client loads. Neither `--skill-links none` nor `--no-skill` disables an existing link.
 
 ### Verification modes
 
@@ -115,7 +115,11 @@ the key fingerprint before trusting it, and verify the payload before installati
 
 ## Installer And Mirror Behavior
 
-`--version` pins the payload. To pin the installer too, independently verify and inspect the script from the same tag. The 0.13.0 GitHub installer tries Release assets first. It retries GitHub raw on the same tag only when a required file is unavailable. A checksum mismatch, invalid signature or incorrect key fingerprint stops installation.
+`--version` pins the payload. To pin the installer too, independently verify and inspect the script from the same tag. The 0.13.1 GitHub installer tries Release assets first. It retries GitHub raw on the same tag only when a required file is unavailable. A checksum mismatch, invalid signature or incorrect key fingerprint stops installation.
+
+For a standard personal installation in an interactive Bash or Zsh terminal, the installer appends `PATH` settings as needed. System and custom installations use manual setup. Preview the scope, paths, Skill and configuration with `--dry-run`. Pass `--no-modify-path` to manage startup files yourself. This preserves existing entries and saves your preference. To undo setup, inspect your startup files and remove only the installer block from `# >>> TAFFISH PATH >>>` through `# <<< TAFFISH PATH <<<`, including both markers. Keep your own changes. [Check command paths](troubleshooting.en.md#path)
+
+Upgrades and changes of download site preserve existing settings by default. The installer's `--config-profile china --force-config` replaces the entire configuration file, including custom settings, with the China profile. Use it only for an intentional reset after making a backup. The `--force` option permits replacing a command of unknown origin and cannot reset configuration.
 
 Before replacement, the installer compares an existing command with the incoming program or the digest recorded for its scope. For a legacy installation without a receipt it can run the existing command with `--version` and check the exact name and version format. Investigate a conflict before using `--force`. If a staged program fails its version check, the installer removes the staged files and leaves the previous commands and receipt intact. If a later replacement fails, it attempts to restore them. Preserve any recovery directory named in a warning.
 
@@ -246,7 +250,7 @@ Run apps from project, data or scratch directories. Use the launcher’s `--comp
 
 ### Check each connection first
 
-These instructions apply to TAFFISH 0.13.0. **For read-only access, connect only to a verified `readonly` service.** The default `classic` service also reports execution as disabled, but permits management writes.
+**For read-only access, connect only to a verified `readonly` service.** The default `classic` service also reports execution as disabled, but permits management writes.
 
 - **CLI:** `taf` and installed launchers use the caller’s OS permissions, independently of MCP mode. `taf install APP` performs an installation. Add `--dry-run` for a preview. Permission to inspect does not imply permission to download, modify or execute.
 - **[Bundled Skill](agent-skill.en.md):** The assistant can use public documentation alone. With permission it can query the local CLI, use a registered MCP connection or, with shell access, start a separate stdio service through `scripts/mcp.sh`. The script inherits its launch environment and runs as the caller even on a system installation. Skill installation leaves native MCP settings unchanged.

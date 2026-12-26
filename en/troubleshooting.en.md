@@ -2,12 +2,13 @@
 
 [English](troubleshooting.en.md) | [中文](../zh/troubleshooting.cn.md)
 
-**For TAFFISH 0.13.0.** Check `taf --version` against the [Core releases](https://github.com/taffish/taffish/releases). If you use 0.12.0, follow the [matching documentation](https://github.com/taffish/taffish-docs/tree/v0.12.0).
+**For TAFFISH 0.13.1.** Check the version with `taf --version`. Older guides are available for [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/troubleshooting.en.md) and [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0).
 
-Check the command paths, versions and installation scope first. Start with the failing step: installer, index, App or container.
+Start with the step that failed. For warnings at the end of installation, read the [post-install summary](#post-install). If a command is missing, check [paths and scope](#path).
 
 ## Table Of Contents
 
+- [Warnings after installation](#post-install)
 - [`taf` Or An Installed App Command Is Not Found](#taf-or-an-installed-app-command-is-not-found)
 - [A System Install Looks Empty](#a-system-install-looks-empty)
 - [Installer refuses replacement or Skill did not update](#receipt)
@@ -32,21 +33,46 @@ Check the command paths, versions and installation scope first. Start with the f
 - [Container Image Exists In One Backend But Not Another](#container-image-exists-in-one-backend-but-not-another)
 - [Where To Get More Context](#where-to-get-more-context)
 
+<a id="post-install"></a>
+
+## Warnings after installation
+
+Check the installer's exit status first. If it is nonzero, stop at the failing step and check the [receipt and Skill](#receipt). If you see `TAFFISH 0.13.1 installed` and exit status 0, read the summary of follow-up steps. Here is an example where only the index refresh needs a retry.
+
+```text
+post-install: doctor=ok config=skipped update=warning
+```
+
+In this example the core is installed, directory initialization succeeded, configuration initialization was skipped and the index refresh failed. Once online, retry just the refresh in the original data directory and scope. Each step reports `ok`, `skipped` or `warning` independently.
+
+| Status | What to do next |
+| --- | --- |
+| `update=warning` | Check the index source and network, then run `taf update --user`. For a shared install, ask an administrator to run `sudo taf update --system`. See [index updates](#taf-update-fails). |
+| `update=skipped` | Both `--local` and `--no-update` skip the refresh. Update online when you need the index. |
+| `config=skipped` | Existing settings may have been preserved or no initialization requested. Run `taf config --user` to see the active configuration. |
+| `config=warning` | Use `taf config path --user` and `taf config --user` to locate the file and check its type, permissions and contents. Keep the original. |
+| `doctor=warning` | Run `taf doctor --user` to check directories and permissions. Use `taf doctor --init --user` to create missing directories. |
+
+For system installs, change `--user` to `--system` and use the appropriate permissions for writes. On a retry, pass `--dry-run` to preview the scope and paths or `--verbose` to see verification details and follow-up command output during installation.
+
+<a id="path"></a>
+
 ## `taf` Or An Installed App Command Is Not Found
 
-The default user install uses `~/.local/bin` for the three core commands and
-`~/.local/share/taffish/bin` for apps installed by `taf install`. Add both to
-`PATH`:
+Open a new terminal first. A standard personal install uses `$SHELL` to add missing core and App directories. If commands are still missing and you use the default personal paths, try this line in the current terminal.
 
 ```sh
 export PATH="$HOME/.local/bin:$HOME/.local/share/taffish/bin:$PATH"
 ```
 
-This takes effect in the current shell and its child processes. To keep the
-setting in new terminals, first save the line in the appropriate shell startup
-file as described in [Quick Start](quick-start.en.md#install), then open a new terminal.
+This affects the current shell and its child processes. Before saving it for future sessions, check startup files for an existing `TAFFISH PATH` block to avoid adding it twice.
 
-Check:
+- For Zsh, check `~/.zshrc`. Set paths manually if you use a custom `ZDOTDIR`.
+- For Bash, check `~/.bashrc` and the login file. The installer picks the first existing file among `~/.bash_profile`, `~/.bash_login` and `~/.profile`, in that order. If none exists, it chooses the first on macOS and the last on Linux.
+- The default skips automatic setup if standard output is not a terminal or `CI` is nonempty. Follow the manual instructions for system or custom installs, unrecognized shells or symlinked startup files.
+- `--no-modify-path` remembers the opt-out for the same data directory and keeps existing entries. Pass `--modify-path` to the standard personal installer to allow changes again.
+
+Check that the three paths are the ones you intended before running the version checks.
 
 ```sh
 command -v taf
@@ -56,6 +82,14 @@ taf --version
 taffish --version
 taffish-mcp --version
 ```
+
+If another version still wins, invoke the **intended** `taf` by its full path. For a default personal install, run this command.
+
+```sh
+"$HOME/.local/bin/taf" doctor --user --json
+```
+
+In 0.13.1, the `core_command_path` warning identifies core commands that conflict with the receipt. Compare `expected` and `actual` in `evidence.conflicts` and adjust the order in `PATH`. Older receipts may lack `bin_dir`, so check the paths above even if no warning appears. If an App still uses an old compiler, check the `TAFFISH` environment variable too.
 
 If you customized `TAFFISH_USER_HOME`, also add its `bin` subdirectory. System
 installs place core and app commands in `/usr/local/bin` by default; check
@@ -105,7 +139,7 @@ ls -ld "$bin_dir/taf" "$bin_dir/taffish" "$bin_dir/taffish-mcp" "$receipt"
 Continue in the same shell only if all four lines begin with `-`, indicating regular files. Match each digest to its command in the receipt.
 
 ```sh
-grep -E '^(scope|version|taf_sha256|taffish_sha256|taffish_mcp_sha256) = ' "$receipt"
+grep -E '^(scope|version|bin_dir|taf_sha256|taffish_sha256|taffish_mcp_sha256) = ' "$receipt"
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum "$bin_dir/taf" "$bin_dir/taffish" "$bin_dir/taffish-mcp"
 else
@@ -117,13 +151,13 @@ fi
 
 ## Linux reports the version but queries fail
 
-The x86-64 Linux package for 0.13.0 includes the Han Lisp 0.5.1 process launcher; no C compiler is needed. In addition to glibc 2.17+, secure random bytes require `getrandom`. Supervised and background processes need `memfd_create` with file sealing, access to `/proc/self/fd` and permission to load the embedded module. Kernel version alone does not establish compatibility.
+The x86-64 Linux package for 0.13.1 includes the Han Lisp 0.5.1 process launcher; no C compiler is needed. In addition to glibc 2.17+, secure random bytes require `getrandom`. Supervised and background processes need `memfd_create` with file sealing, access to `/proc/self/fd` and permission to load the embedded module. Kernel version alone does not establish compatibility.
 
 Try the query or invocation preview under your normal account. For non-ASCII paths, use a UTF-8 locale and check `taf config path --user`. On minimal images, if a BusyBox `mktemp` symlink prevents `taf run` from creating a temporary directory, try standalone GNU Coreutils commands.
 
 ## `taffish` Cannot Find Runtime Libraries On macOS
 
-The Apple Silicon builds for 0.12.0 and 0.13.0 link only to macOS system libraries and require macOS 15 or later. If you see a missing `libzstd`, use `command -v` to check for an older or locally built program.
+The Apple Silicon builds for 0.12.0, 0.13.0 and 0.13.1 link only to macOS system libraries and require macOS 15 or later. If you see a missing `libzstd`, use `command -v` to check for an older or locally built program.
 
 The published 0.11.0 Apple Silicon binaries do depend on Homebrew `zstd`.
 Keep it until the upgrade finishes. Without a receipt, the installer may need to run the old commands to identify them. For 0.11.0 only, try:
@@ -173,12 +207,6 @@ outside TAFFISH.
 Mirror config does not automatically mirror container registries. If an app
 uses GHCR, the machine running the app still needs access to that image source.
 
-An online install may warn if its final `taf update` fails, but it does not
-roll back the installed binaries. The installer's `--local`
-mode deliberately skips that update. An absent or old index after a local
-install is not evidence that installing the programs failed; refresh it
-explicitly in the intended scope when network access is available.
-
 <a id="app-help"></a>
 
 ## An App runs but has no parameter help
@@ -194,6 +222,8 @@ taf upgrade --interfaces agat 1.7.0-r1
 
 For system installations, add `--system` throughout. If the index explicitly recommends no description, reinstalling cannot supply one. If a source or digest fails verification, keep the original and check the index source. Repeating an ordinary install does not refresh help. Add `--yes` to the last command only after review. See [App interfaces](app-interfaces.en.md).
 
+If 0.13.0 `taf which` or `taf doctor` could not read a valid description with decimal values, as in some BEDTools and BEDOPS releases, check the same installation with 0.13.1. If the error persists, check the actual source and digest.
+
 ## `taf install` Cannot Find An App
 
 First update the local index:
@@ -208,6 +238,8 @@ Then search:
 taf search KEYWORD
 taf list --online
 ```
+
+Search includes keywords and categories of the recommended release. For an older release, use the package name with `taf info`, then [pin your selection](quick-start.en.md#pin). Check whether you meant to query `--user` or `--system`.
 
 If a repository was just published, wait for the `taffish-index` automation to
 run, or run the index automation manually if you maintain the index.
