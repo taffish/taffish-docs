@@ -2,7 +2,7 @@
 
 [English](../en/system-administration.en.md) | [中文](system-administration.cn.md)
 
-**适用于 TAFFISH 0.13.1。** 先用 `taf --version` 核对版本。旧版指南见 [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/system-administration.cn.md) 及 [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
+**适用于 TAFFISH 0.13.2。** 先用 `taf --version` 核对版本。旧版指南见 [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/system-administration.cn.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/system-administration.cn.md) 及 [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
 
 这份指南面向在共享工作站、服务器或 HPC 登录节点上安装 TAFFISH 的系统管理员。它覆盖
 system scope、权限、全局 shell 集成、容器后端，以及集中管理 app 与用户个人状态之间的边界。
@@ -60,15 +60,15 @@ TAFFISH 支持两个相互独立的状态 scope：
 
 ## 系统级安装 TAFFISH
 
-按[快速开始](quick-start.cn.md#install)选择 GitHub 或 Gitee。只从 `v0.13.1` 标签下载安装脚本，独立核对来源后，统一保存为 `install-taffish.sh`，供下方命令使用。已有平台包见[本地安装](#本地安装与运行时条款)。升级请先看[迁移检查](quick-start.cn.md#migration)。
+按[快速开始](quick-start.cn.md#install)选择 GitHub 或 Gitee。只从 `v0.13.2` 标签下载安装脚本，独立核对来源后，统一保存为 `install-taffish.sh`，供下方命令使用。已有平台包见[本地安装](#本地安装与运行时条款)。升级请先看[迁移检查](quick-start.cn.md#migration)。
 
 在受管目录中预览。`--dry-run` 不下载或写入，也不证明验签成功。
 
 ```sh
-sh install-taffish.sh --system --version 0.13.1 --verify gpg --dry-run
+sh install-taffish.sh --system --version 0.13.2 --verify gpg --dry-run
 ```
 
-确认范围、路径和链接计划后，管理员可运行 `sudo sh install-taffish.sh --system --version 0.13.1 --verify gpg`。Linux 请先阅读下节条款。自定义路径用 `--prefix DIR` 时，核心命令位于 `DIR/bin`，数据位于 `DIR/share/taffish`，后续调用也要设置前述两个系统变量。含中文的路径请用 UTF-8 环境并核对 `taf config path --system`。
+确认范围、路径和链接计划后，管理员可运行 `sudo sh install-taffish.sh --system --version 0.13.2 --verify gpg`。Linux 请先阅读下节条款。自定义路径用 `--prefix DIR` 时，核心命令位于 `DIR/bin`，数据位于 `DIR/share/taffish`，后续调用也要设置前述两个系统变量。含中文等非 ASCII 字符的路径请用 UTF-8 环境并核对 `taf config path --system`。
 
 对 0.11.0，如果在 Apple 芯片的 Mac 上从 Gitee 下载二进制时遇到 HTTP 403，可按[快速开始](quick-start.cn.md#其他安装方式)使用正式标签归档安装。
 共享安装请以 root 身份运行安装器，把示例的 `--user` 换成 `--system`，保留 `--verify gpg`。
@@ -85,7 +85,7 @@ GitHub 入口默认沿用内置设置或已有配置。Gitee 入口只在缺少�
 
 ### 本地安装与运行时条款
 
-按[快速开始](quick-start.cn.md#本地与离线安装)准备匹配的 0.13.1 安装器、
+按[快速开始](quick-start.cn.md#本地与离线安装)准备匹配的 0.13.2 安装器、
 完整平台包和校验文件。两个官方平台包都无需用户另装 Lisp。[x86-64 Linux](troubleshooting.cn.md#linux-runtime) 需 glibc 2.17+、相应内核能力、`tar` 和 `gzip`；
 Apple Silicon 需要 macOS 15 或更新版本，使用系统 `tar`。macOS 从 0.11.0 升级时，
 请保留旧 Homebrew `zstd` 直到旧命令替换完成。
@@ -94,20 +94,20 @@ Apple Silicon 需要 macOS 15 或更新版本，使用系统 `tar`。macOS 从 0
 安装或执行包内程序：
 
 ```sh
-sh install-taffish.sh --local --version 0.13.1 --verify gpg --show-runtime-license
+sh install-taffish.sh --local --version 0.13.2 --verify gpg --show-runtime-license
 ```
 
 Linux 用户无需另购或安装 LispWorks。共享部署前，请安排使用者阅读并接受随包条款。管理员只有获得授权后才能代为接受。**先看上面命令输出的 Agreement ID**，同一个 TAFFISH 版本也可能有不同的条款。
 
 | Linux 平台包中的条款 | 安装、重装或升级时的行为 |
 | --- | --- |
-| `TAFFISH-LW-RUNTIME-2`（0.13.0、0.13.1） | 安装器显示告知后继续，不读取终端输入。安装或使用即表示接受。不同意时请勿安装或使用。已有脚本可保留 `--accept-runtime-license`。 |
+| `TAFFISH-LW-RUNTIME-2`（0.13.0、0.13.1、0.13.2） | 安装器显示告知后继续，不读取终端输入。安装或使用即表示接受。不同意时请勿安装或使用。已有脚本可保留 `--accept-runtime-license`。 |
 | `TAFFISH-LW-RUNTIME-1`（含 0.12.0）或无法识别的条款 | 需要在控制终端输入 `yes`。若没有控制终端，只有在读过条款且有权接受时才可显式传入 `--accept-runtime-license`，否则安装停止。 |
 
 已核实为第 2 版条款且同意后，管理员可用同一组文件进行离线安装。
 
 ```sh
-sudo sh install-taffish.sh --local --version 0.13.1 --system --verify gpg
+sudo sh install-taffish.sh --local --version 0.13.2 --system --verify gpg
 ```
 
 两个平台均将许可文件安装到 `<TAFFISH_HOME>/share/licenses/`。Linux 安装收据记录条款文件、摘要和 `runtime_license_acceptance`。`installation` 表示随安装接受，`flag` 表示使用了显式选项，`terminal` 表示在终端输入了 `yes`。macOS 可查看 SBCL 声明，无需确认 Linux 运行时条款。

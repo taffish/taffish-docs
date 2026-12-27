@@ -2,7 +2,7 @@
 
 [English](taf-flow-developer-guide.en.md) | [中文](../zh/taf-flow-developer-guide.cn.md)
 
-This guide covers design, testing and publication of official Flows. Start with the [dependency exercise](flow-dependencies.en.md#basic-form) to inspect a child call. Define the inputs, results, failure handling and optional arguments, then use the [Flow checklist](taf-flow-curation-checklist.en.md). Examples target Core 0.13.1. Official reporting, directory and test conventions go beyond what the compiler enforces.
+This guide covers design, testing and publication of official Flows. Start with the [dependency exercise](flow-dependencies.en.md#basic-form) to inspect a child call. Define the inputs, results, failure handling and optional arguments, then use the [Flow checklist](taf-flow-curation-checklist.en.md). Examples target Core 0.13.2. Official reporting, directory and test conventions go beyond what the compiler enforces.
 
 ## 1. What a flow is
 
@@ -301,7 +301,7 @@ Call dependencies from `src/main.taf`:
 [[taf: taf-multiqc-v1.35-r2 multiqc --version]]
 ```
 
-`taf check` checks existing declarations without editing them. Review the actual calls in the main file, preserve the original manifest, run `taf build` to synchronize, inspect the diff and repeat `taf check`. Building can remove stale entries and comments even if the command is current. See [dependency declarations](flow-dependencies.en.md#dependency-declaration) for multiple versions and versions containing `-v`. If you [compare a fixed version with a default](flow-dependencies.en.md#mixed-calls) during development, pin each call before publishing.
+`taf check` compares calls with declarations without editing the manifest. Review the main file, preserve the original manifest, [synchronize dependencies](flow-dependencies.en.md#dependency-sync) with `taf build`, inspect the diff and repeat `taf check`. Matching dependencies leave the manifest untouched. Changes may remove stale entries and comments in that section. See [dependency declarations](flow-dependencies.en.md#dependency-declaration) for multiple versions and versions containing `-v`. If you [compare a fixed version with a default](flow-dependencies.en.md#mixed-calls) during development, pin each call before publishing.
 
 More importantly, put `[[taf: ...]]` at the actual call site. Implement the flow
 as ordinary shell control flow first:
@@ -316,6 +316,8 @@ Then replace the core bioinformatics command with the taf call. This separate fr
 export bam
 [[taf: taf-samtools-v1.23.1-r1 samtools flagstat '"$bam"' ]] > "$flagstat"
 ```
+
+This child launcher joins arguments into shell text. Writing `'"$bam"'` lets the child script read the exported path at runtime. Inline calls add `--compile` automatically. Omit the `--` you would use to run the launcher directly. Compare [terminal, Flow and MCP inputs](taf-script-tutorial.en.md#wrapper-calls) to check quoting and argument boundaries.
 
 Do not place all `[[taf: ...]]` calls in an `if false` block, dummy block, or
 separate "dependency declaration" area and then execute them indirectly through
@@ -393,6 +395,8 @@ RUN
 <taffish>
 [[taf: taf-rnaseq-index-flow-v0.2.0-r1 --genome ::genome:: --annotation ::annotation:: --outdir ::outdir:: @agat-convert-step: ::(@:)index-agat-convert-step:: @: @gffread-gtf-step: ::(@:)index-gffread-gtf-step:: @: ]]
 ```
+
+A supplied block encodes each argument separately. Do not quote the whole block. When both parent and child use blocks, values with spaces and empty strings can pass through intact. If a later step joins shell text with `::*ARGV*::` or command mode, recheck what the final tool receives.
 
 Here, the parent slot `index-agat-convert-step` is forwarded to the subflow's
 `agat-convert-step`. Prefix parent slots with the parent step or subflow name
@@ -511,6 +515,8 @@ Recommended checks:
 - Dependency failures identify step name and log path.
 - Missing or empty key outputs are treated as failure.
 
+To preserve a step’s exit code, save `taf_status=$?` in the failure branch of an `if` statement before reading the log. Success from `tail` or the last command in a pipeline does not establish that the step succeeded. Check that the outputs came from this run.
+
 Avoid silently continuing after a failed step, auto-overwriting prior results, dumping only a long upstream stack trace, or leaving temporary files in the current directory.
 
 ## 12. Resource requirements
@@ -556,10 +562,7 @@ For local flow maintenance, smoke tests should default to the Podman backend:
 export TAFFISH_CONTAINER_BACKEND="${TAFFISH_CONTAINER_BACKEND:-podman}"
 ```
 
-This supports two cases:
-
-- When no backend is set, local flow smoke uses Podman by default.
-- When a user or CI has already set `TAFFISH_CONTAINER_BACKEND`, smoke respects that setting.
+This is a smoke script default, not Core’s default order. Keep an existing user or CI setting. Starting with 0.13.2, an explicit `taf run -b podman` takes precedence over the environment variable and reaches each automatically compiled inline call, even through a parent Flow with no container. Tags including `container` follow the request; a concrete tag such as `<docker:...>` still selects Docker. Check local images step by step using the [backend selection rules](container-apps.en.md#backend-selection).
 
 Tool app builds and generated tests may continue to use Docker. Flow apps, however, usually compose existing taf-tools and locally prepared images, so smoke tests should not call `docker pull`, `podman pull`, or otherwise re-download dependency images. If a dependency image is missing, fail clearly and tell the user to prepare dependency app images or choose another backend explicitly.
 

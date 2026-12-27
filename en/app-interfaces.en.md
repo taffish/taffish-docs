@@ -2,7 +2,7 @@
 
 [English](app-interfaces.en.md) | [中文](../zh/app-interfaces.cn.md)
 
-Choose the **exact release** you use. The [Hub](https://taffish.github.io/en/) shows public help; `taf which` inspects the local installation. The interface commands here target TAFFISH 0.13.1. Start with [installation](quick-start.en.md#install). For 0.13.0, see the [previous guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/app-interfaces.en.md).
+Choose the **exact release** you use. The [Hub](https://taffish.github.io/en/) shows public help; `taf which` inspects the local installation. The interface commands here target TAFFISH 0.13.2. Start with [installation](quick-start.en.md#install). Previous guides: [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/en/app-interfaces.en.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/app-interfaces.en.md).
 
 ## From an option to a command
 
@@ -10,6 +10,14 @@ Choose the **exact release** you use. The [Hub](https://taffish.github.io/en/) s
 2. Check the entry point, inputs and conditions before reading the examples, outputs and possible file changes. The entry point determines the command; one command can have several uses. Examples are not defaults.
 3. Try the generator. Check switches, required inputs, exclusive options and quoting. Substitute your paths and check stdin, redirection and existing outputs. Extra combinations or manual edits can change the expected results. The browser drafts a command; it does not read local inputs or run the tool.
 4. Compare with `taf which scanpy 1.13.1-r1 --json` before copying. If the version or description digest differs, decide which one you need to reproduce. Start a record from the [release guide](https://taffish.github.io/ai/scanpy/1.13.1-r1/reproduce.md).
+
+For example, to list available datasets, confirm that release is installed and preview the wrapper:
+
+```sh
+taf-scanpy-v1.13.1-r1 --compile scanpy-prepare-datasets --list-datasets
+```
+
+Put `--compile` immediately after the launcher name. Adding `--` before it selects execution. Check the generated shell for the program name and option. To check the combination, use [typed MCP planning](taffish-mcp.en.md#app-values) with the boolean `true` for `listDatasets`. A preview does not run the tool. See [wrapper arguments](taf-script-tutorial.en.md#wrapper-calls) when moving a call to a Flow or MCP.
 
 ## Three different versions
 
@@ -33,7 +41,7 @@ taf info gget 0.30.8 --compact --json
 
 If r1 and r2 are the only revisions indexed for this upstream version, `version_id` will be `0.30.8-r2` even when the recommendation in `latest` is `0.30.9-r1`. This selection cannot tell you which revision ran in the original analysis. Prefer the versioned command from the original record when available.
 
-Keep the original `version_id` in your analysis record. Use the `selector` from the [compact result](index-json-spec.en.md#compact-query) to look up that release again or as the MCP `version`. In this case, `selector` is `0.30.8-r2`. **Omit `--compact` to see the full [Index binding](index-json-spec.en.md#interface-source).**
+Keep the original `version_id` in your analysis record. Since 0.13.1, use the `selector` from the [compact result](index-json-spec.en.md#compact-query) to look up that release again or as the MCP `version`. Here it is `0.30.8-r2`. For ID `v1.2.3-r1` the selector is `vv1.2.3-r1` because the first lowercase `v` is treated as a tag prefix. **Omit `--compact` to see the full [Index binding](index-json-spec.en.md#interface-source).**
 
 ```sh
 taf info gget 0.30.8-r2 --json
@@ -72,7 +80,7 @@ Active descriptions remain readable offline, including through [local MCP](taffi
 - If FastQC 0.12.1-r1 is installed and its index record explicitly says `"interface": null`, `taf upgrade --interfaces fastqc 0.12.1-r1` reports `missing` and exits 1. The batch preview skips this entry. The App remains usable.
 - If the index was saved but the manifest is temporarily unreachable, the CLI warns you. A complete index binding can still verify the selected ZIP on demand. A manifest digest mismatch or conflicting entry blocks adoption of the affected description. Check the source and repeat `taf update`.
 - Missing or rejected help leaves a successful App installation and any verified active description in place. Updates reject downgrades and changes to the text under the same revision.
-- If 0.13.0 flags a valid description containing decimal values, as seen with some BEDTools or BEDOPS releases, recheck with `taf which` and `taf doctor` on 0.13.1 before deciding whether to repair the installation.
+- If 0.13.0 flags a valid description containing decimal values, as seen with some BEDTools or BEDOPS releases, recheck with `taf which` and `taf doctor` on 0.13.1 or later before deciding whether to repair the installation.
 - If `taf which` reports an invalid installation record, check the receipt. For `inspection-failed`, check scope, paths and read permissions before retrying. Only a completed inspection can establish that a release is absent from that scope.
 - To report an issue, include the full release, entry point, revision, digest, a shareable minimal example and the expected and observed behavior. Tell [Hub maintainers](https://github.com/taffish/taffish.github.io/issues) whether the problem is in the display or the source text. Remove private paths, credentials and data.
 

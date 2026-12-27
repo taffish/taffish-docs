@@ -1,6 +1,6 @@
 """Run with Python 3.11+: python3 -B tests/check_docs.py [--bin-dir /path/to/bin].
 
-Offline. With the three TAFFISH 0.13.1 commands in --bin-dir, the optional mode
+Offline. With the three TAFFISH 0.13.2 commands in --bin-dir, the optional mode
 also tests the sample index, compiles TAF snippets, builds a temporary wrapper
 and queries a read-only MCP subprocess. No real container engine is needed.
 """
@@ -16,7 +16,7 @@ import tomllib
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.13.1"
+VERSION = "0.13.2"
 FENCE = re.compile(r"^```(\w*) *\n(.*?)^``` *$", re.M | re.S)
 LINK = re.compile(r"\[[^\]\n]+\]\(([^)\n ]+)\)")
 errors = []
@@ -132,6 +132,8 @@ def audit():
                 not fragment or fragment in pages.get(dest, (None, None, set()))[2]),
                 f"{path.relative_to(ROOT)}: missing {url}")
         if path.parent == ROOT:
+            check(f"TAFFISH {VERSION}" in prose and "/tree/v0.13.1" in prose,
+                  f"{path.name}: current version or previous guide missing")
             if path.name == "README.md":
                 peer = ROOT / "README.cn.md"
                 check(peer in pages and "README.cn.md" in LINK.findall(prose)
@@ -157,10 +159,14 @@ def audit():
             lines = [line for block in code(text, "sh") for line in block
                      if line.startswith("(f=$(mktemp)")]
             check(len(lines) == 2 and all(
-                f"/v{VERSION}/install/{script} " in line and
+                f"{base}/v{VERSION}/install/{script} " in line and
                 line.endswith(f'&& sh "$f" --user --version {VERSION})')
-                for line, script in zip(lines, ("install-taffish.sh", "install-taffish.gitee.sh"))),
+                for line, (base, script) in zip(lines, (
+                    ("https://raw.githubusercontent.com/taffish/taffish", "install-taffish.sh"),
+                    ("https://gitee.com/taffish-org/taffish/raw", "install-taffish.gitee.sh")))),
                 f"{path.name}: pin both installers and packages to {VERSION}")
+            for archive in ("darwin-arm64.tar.xz", "linux-amd64.tar.gz"):
+                check(f"taffish-{VERSION}-{archive}" in text, f"{path.name}: {archive}")
             installs = [line.split() for blk in code(text, "sh") for line in blk
                         if line.startswith("taf install ") and line.endswith(" augustus")]
             check(len(installs) >= 2 and "--dry-run" in installs[0]
@@ -171,7 +177,8 @@ def audit():
                 check("TAFFISH_INSTALL_" + setting in prose,
                       f"{path.name}: missing installer path setting {setting}")
         if path.name.startswith("taffish-mcp."):
-            for field in ("taffish_check_outdated", "interface_catalog.status", "requires_fetch"):
+            for field in ("taffish_check_outdated", "interface_catalog.status", "requires_fetch",
+                          "structuredContent.args", "executionEligible", "binding.status"):
                 check(field in prose, f"{path.name}: missing {field}")
         if path.name.startswith(("troubleshooting.", "system-administration.")):
             check(not re.search(r"\bsudo\s+taf-\S+\s+--\s+--help", text),
@@ -200,6 +207,67 @@ def audit():
             except (ValueError, KeyError) as exc:
                 errors.append(f"versions.tsv: missing table or manifest: {exc}")
     print(f"{len(pages)} documents, {n_links} local links, {n_blocks} JSON/TOML/sh blocks")
+
+
+def wrapper_calls(launcher, tmp, env, taf, guide):
+    """Capture final argv, not just shell spelling. No daemon, images or network."""
+    work = tmp / "样本 A [1]"
+    work.mkdir()
+    (Path(env["TAFFISH_USER_HOME"]) / "images/sif").mkdir(parents=True, exist_ok=True)
+    for engine in ("docker", "podman", "apptainer", "mksquashfs"):
+        stub = work / engine
+        stub.write_text("""#!/bin/sh
+if [ "$1" = --quiet ]; then shift; fi
+case "$1" in
+  image) exit 1 ;;
+  pull) echo pull-progress; exit "$PULL_STATUS" ;;
+  run|exec) printf '%s\\0' "$(basename "$0")" "$@" ;;
+  *) exit 9 ;;
+esac
+""", encoding="utf8")
+        stub.chmod(0o700)
+
+    def call(*args, backend="docker", status=0):
+        local = dict(env, PATH=str(work) + os.pathsep + env["PATH"],
+                     TAFFISH_CONTAINER_BACKEND=backend, PULL_STATUS=str(status))
+        return subprocess.run([launcher, *args], cwd=work, env=local, input=b"",
+                              timeout=20, capture_output=True)
+
+    for engine, code in (("docker", 37), ("podman", 37), ("apptainer", 1)):
+        pull = call("--", "my-tool", "report", backend=engine, status=37)
+        check(pull.returncode == code and not pull.stdout and b"pull-progress" in pull.stderr,
+              f"{engine}: pull failure {pull.returncode}: {pull.stderr!r}")
+    title = ("my-tool", "report", "--title", "'A (B)'")
+    preview = call("--compile", *title)
+    check(preview.returncode == 0 and b"my-tool report --title 'A (B)'" in preview.stdout,
+          "title lost in compiler preview")
+    actual = call("--", *title)
+    words = actual.stdout.decode().split("\0")
+    check(actual.returncode == 0 and b"pull-progress" in actual.stderr
+          and f"{work}:{work}" in words and str(work) in words
+          and words[-5:] == [*title[:3], "A (B)", ""],
+          f"mounts or title changed at receiver: {words!r} / {actual.stderr!r}")
+    check(b"my-tool -- my-tool report" in call("--compile", "--", *title).stdout,
+          "a launcher separator copied into --compile changes the generated command")
+
+    # Two inline calls below a non-container parent. A conflicting environment
+    # value would win at the leaf if the explicit request were dropped.
+    child = '[[taf: taf-my-tool-v0.1.0-r1 my-tool report --title "\'A (B)\'" ]]'
+    check(child in guide, "inline title example changed")
+    dirs = [work, launcher.parent]
+    for name, line in (("middle", child), ("outer", "[[taf: taf-middle-v0.1.0-r1 ]]")):
+        flow = tmp / name
+        taf("new", name, "--flow")
+        (flow / "src/main.taf").write_text("<taffish>\n" + line + "\n", encoding="utf8")
+        taf("build", cwd=flow)
+        dirs.append(flow / "target")
+    local = dict(env, PATH=os.pathsep.join([*map(str, dirs), env["PATH"]]),
+                 TAFFISH_CONTAINER_BACKEND="docker", PULL_STATUS="0")
+    nested = subprocess.run(["taf", "run", "--backend", "podman"], cwd=tmp / "outer",
+                            env=local, input=b"", capture_output=True, timeout=30)
+    check(nested.returncode == 0 and nested.stdout.startswith(b"podman\0")
+          and nested.stdout.endswith(b"my-tool\0report\0--title\0A (B)\0"),
+          f"nested backend or quoting: {nested.stdout!r} / {nested.stderr!r}")
 
 
 def cli_examples(directory, tmp, env):
@@ -244,8 +312,20 @@ def cli_examples(directory, tmp, env):
     index["packages"]["demo"] = dict(name="demo", latest="1-r1", command=qc["command"],
                                      versions={"1-r1": qc})
     index["commands"]["taf-demo"] = dict(package="demo", version="1-r1")
+    # Select an older record whose literal lowercase v is not the tag prefix.
+    literal = dict(name="literal", command={"name": "taf-literal"},
+                   version="v1.0", version_id="v1.0-r1", release=1)
+    newer = dict(literal, version="v2.0", version_id="v2.0-r1")
+    index["packages"]["literal"] = dict(
+        name="literal", latest="v2.0-r1", command=literal["command"],
+        versions={"v1.0-r1": literal, "v2.0-r1": newer})
+    index["commands"]["taf-literal"] = dict(package="literal", version="v2.0-r1")
     index_file.write_text(json.dumps(index), encoding="utf8")
     taf("update", "--user", "--url", index_file)
+    for selector in (("literal", "vv1.0-r1"), ("taf-literal-vv1.0-r1",)):
+        record = json.loads(taf("info", "--compact", "--json", *selector))
+        check(record["version_id"] == "v1.0-r1" and record["latest"] == "v2.0-r1"
+              and record["selector"] == "vv1.0-r1", f"literal version prefix: {selector}")
     selected = json.loads(taf("info", "gget", "0.30.8", "--compact", "--json"))
     repeat = json.loads(taf("info", "gget", selected["selector"], "--json"))
     check(selected["latest"] == "0.30.9-r1"
@@ -256,16 +336,26 @@ def cli_examples(directory, tmp, env):
           and matches[0]["matched_fields"] == ["meta.keywords"], "search by keyword")
 
     guide = (ROOT / "en/flow-dependencies.en.md").read_text(encoding="utf8")
+    counter = next(s for s in snippets(guide, "taf") if "::(@:)count::" in s)
+    compiled = subprocess.run([directory / "taffish", "--", "@count:", "sample A", "", "@:"],
+                              input=counter, text=True, check=True, env=env, cwd=tmp,
+                              capture_output=True, timeout=20)
+    check("--count 3 'sample A' ''" in compiled.stdout, "Flow argument block lost a value")
     mixed = guide.split('<a id="mixed-calls">')[1]
     flow = tmp / "compare"
     taf("new", flow.name, "--flow")
     manifest = flow / "taffish.toml"
     with manifest.open("a", encoding="utf8") as out:
-        out.write("\n" + snippets(mixed, "toml")[0])
+        out.write("\n# 样本 A [1]\n" + snippets(mixed, "toml")[0])
     (flow / "src/main.taf").write_text(snippets(mixed, "taf")[0], encoding="utf8")
     for _ in range(2):
+        before = manifest.stat()
         taf("build", cwd=flow)
         taf("check", cwd=flow)
+        after = manifest.stat()
+        check((before.st_ino, before.st_mtime_ns) == (after.st_ino, after.st_mtime_ns)
+              and "样本 A [1]" in manifest.read_text(encoding="utf8"),
+              "an already synchronized UTF-8 manifest should be untouched")
         deps = tomllib.loads(manifest.read_text(encoding="utf8"))["dependencies"]
         check(sorted(deps["taf-fastqc"]) == ["0.12.1-r1", "latest"],
               "Flow rebuild lost the default or the pinned call")
@@ -274,6 +364,25 @@ def cli_examples(directory, tmp, env):
         check(f"{launcher} --compile fastqc --version >" in preview,
               f"{launcher}: check argument forwarding in the mixed Flow")
     print("Checked metadata search, exact release selection and repeated Flow builds")
+    # Remove one dependency in our private fixture; the other is inferred again.
+    manifest.write_text(manifest.read_text(encoding="utf8").replace(
+        '["0.12.1-r1", "latest"]', '"latest"'), encoding="utf8")
+    before = manifest.stat()
+    taf("build", cwd=flow)
+    rewritten = manifest.read_text(encoding="utf8")
+    check(before.st_ino != manifest.stat().st_ino and "样本 A [1]" in rewritten
+          and sorted(tomllib.loads(rewritten)["dependencies"]["taf-fastqc"]) ==
+          ["0.12.1-r1", "latest"], "changed dependencies require a UTF-8 replacement")
+
+    stream = tmp / "stream-test"
+    taf("new", stream.name, "--tool")
+    (stream / "src/main.taf").write_text("<shell>\ncat\nprintf '\\376\\000' >&2\n",
+                                          encoding="utf8")
+    payload = b"\x00A\xff\r\nB\x00"
+    pipe = subprocess.run([directory / "taf", "run"], input=payload, cwd=stream,
+                          env=env, timeout=20, capture_output=True)
+    check(pipe.returncode == 0 and pipe.stdout == payload and pipe.stderr == b"\xfe\x00",
+          f"binary stream mismatch: {pipe.stdout!r} / {pipe.stderr!r}")
 
     # An image reference does not supply a Dockerfile. Refuse engine calls
     # even if a future CLI accidentally tries a build.
@@ -305,6 +414,10 @@ def cli_examples(directory, tmp, env):
                                  check=True, text=True, capture_output=True, timeout=20)
         check(expected in preview.stdout and all(f"{d}:{d}" in preview.stdout for d in (tmp, app)),
               "frozen wrapper preview differs from tutorial")
+        if source == forward and forward.strip() == f"<taf-app:container:{image}>\nmy-tool ::*ARGV*::":
+            wrapper_calls(launcher, tmp, env, taf, guide)
+        elif source == forward:
+            check(False, "review the changed wrapper fixture before running it")
     sif = subprocess.run([launcher, "--compile", "--input", "sample.fa"], cwd=app,
                          env=dict(env, TAFFISH_CONTAINER_BACKEND="apptainer"),
                          check=True, text=True, capture_output=True, timeout=20)
@@ -320,6 +433,17 @@ def cli_examples(directory, tmp, env):
     check(installed["command_exists"] and installed["artifact_name"] == launcher.name,
           "temporary installation missing")
     taf("install", "--user", "--dry-run", "--from", app, failure="already installed")
+    # Keep the private installation above, then supply a matching Index for MCP.
+    for key in ("my-tool", "stream-test"):
+        rec = dict(name=key, version="0.1.0", release=1, version_id="0.1.0-r1",
+                   command={"name": f"taf-{key}"})
+        index["packages"][key] = dict(
+            name=key, latest=rec["version_id"], command=rec["command"],
+            versions={rec["version_id"]: rec})
+        index["commands"][f"taf-{key}"] = dict(package=key, version=rec["version_id"])
+    taf("install", "--user", "--from", stream)
+    index_file.write_text(json.dumps(index), encoding="utf8")
+    taf("update", "--user", "--url", index_file)
     print("Checked index lookups, launcher previews, build errors and repeat installation")
 
 
@@ -443,6 +567,18 @@ def examples(directory, tmp):
                   and {"active", "recommended", "cached", "requires_fetch"} <= item.keys()
                   for item in status["interfaces"]), "check software and per-version help separately")
     preview, = (json.loads(b) for b in snippets(text, "json") if '"source"' in b)
+    cases = [(name, args) for name in ("my-tool", "stream-test") for args in (None, [], [""])]
+    calls = [("tools/call", {"name": "taffish_compile_app_invocation",
+                             "arguments": dict(target=name, scope="user",
+                                               **({} if args is None else {"args": args}))})
+             for name, args in cases]
+    compiled = exchange(requests[:2] + calls)
+    for i, (name, args) in enumerate(cases, 2):
+        body = compiled[i]["structuredContent"]
+        check(body.get("args") == (args or []) and body.get("executed") is False and
+              body.get("compiled") is (name == "stream-test")
+              and body.get("app_option_validity") == "unknown",
+              f"MCP {name} args={args!r}: {str(body)[:380]}")
     search, = (json.loads(b) for b in snippets(text, "json") if '"query"' in b)
 
     def compile_request(**args):

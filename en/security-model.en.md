@@ -4,7 +4,7 @@
 
 Check three things separately: whether the download matches the release manifests, whether the installed App matches the chosen release, and who may read data or start a job. No one check answers all three.
 
-This guide covers TAFFISH 0.13.1. For 0.13.0, see the [previous guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/security-model.en.md). See [Quick start](quick-start.en.md#install) for platform requirements and installation commands pinned to this release. To let an assistant inspect a project, start with [read-only access](#mcp-and-ai-safety-boundaries).
+This guide covers TAFFISH 0.13.2. Older guides: [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/en/security-model.en.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/security-model.en.md). See [Quick start](quick-start.en.md#install) for platform requirements and installation commands pinned to this release. To let an assistant inspect a project, start with [read-only access](#mcp-and-ai-safety-boundaries).
 
 ## Table Of Contents
 
@@ -115,7 +115,7 @@ the key fingerprint before trusting it, and verify the payload before installati
 
 ## Installer And Mirror Behavior
 
-`--version` pins the payload. To pin the installer too, independently verify and inspect the script from the same tag. The 0.13.1 GitHub installer tries Release assets first. It retries GitHub raw on the same tag only when a required file is unavailable. A checksum mismatch, invalid signature or incorrect key fingerprint stops installation.
+`--version` pins the payload. To pin the installer too, independently verify and inspect the script from the same tag. The 0.13.2 GitHub installer tries Release assets first. It retries GitHub raw on the same tag only when a required file is unavailable. A checksum mismatch, invalid signature or incorrect key fingerprint stops installation.
 
 For a standard personal installation in an interactive Bash or Zsh terminal, the installer appends `PATH` settings as needed. System and custom installations use manual setup. Preview the scope, paths, Skill and configuration with `--dry-run`. Pass `--no-modify-path` to manage startup files yourself. This preserves existing entries and saves your preference. To undo setup, inspect your startup files and remove only the installer block from `# >>> TAFFISH PATH >>>` through `# <<< TAFFISH PATH <<<`, including both markers. Keep your own changes. [Check command paths](troubleshooting.en.md#path)
 
@@ -245,6 +245,8 @@ For app authors, smoke checks should be:
   can run.
 
 Run apps from project, data or scratch directories. Use the launcher’s `--compile` option to inspect the image and mounts first. If the image must not have access to personal files, use an isolated account or environment.
+
+In 0.13.2, automatic mount paths and the container working directory are shell-quoted to protect spaces and brackets. This neither narrows mount permissions nor escapes substitutions in your own commands. Check [how the wrapper passes arguments](taf-script-tutorial.en.md#wrapper-calls) and keep untrusted text out of shell commands.
 
 ## MCP And AI Safety Boundaries
 

@@ -2,7 +2,7 @@
 
 [English](agent-skill.en.md) | [中文](../zh/agent-skill.cn.md)
 
-**For TAFFISH 0.13.1.** After installation, check the path of the Skill your client actually loads. Multiple copies can coexist and discovery order varies by client. For 0.13.0, see the [previous guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/agent-skill.en.md).
+**For TAFFISH 0.13.2.** After installation, check the path of the Skill your client actually loads. Multiple copies can coexist and discovery order varies by client. Previous guides: [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/en/agent-skill.en.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/agent-skill.en.md).
 
 ## Which entry point do I need?
 
@@ -45,6 +45,12 @@ This example covers ordinary spaces. Review quoting separately for other shell m
 
 For a Flow, ask “Where does the second step of this pipeline actually read from? Did the parent pass each argument containing spaces intact?” Compare the [generated shell and step arguments](taffish-mcp.en.md#shell-pages). Running a plan through MCP still requires [independent approval](taffish-mcp.en.md#safety-model).
 
+## Turn a terminal command into a preview
+
+> Check this release’s entry point and translate my command into a read-only preview. Keep the program, subcommand and the tool’s own `--`. The title `A (B)` should be one argument. Identify any further shell parsing. Do not run the command.
+
+The bundled `references/apps.md` and `references/workflows.md` cover [moving a wrapper call](taf-script-tutorial.en.md#wrapper-calls). Put `--compile` first for a standard launcher preview. **`-- --compile` selects execution.** In MCP, [typed planning](taffish-mcp.en.md#app-values) takes original `values`. [Wrapper compilation](taffish-mcp.en.md#wrapper-preview) takes the remaining strings after launcher processing as `args`. Ask which layer the assistant checked. Successful compilation cannot prove that the tool received the title intact.
+
 ## Find the Skill
 
 Starting with 0.13.0, [platform packages](quick-start.en.md#install) include `reproducible-bioinformatics`. The installer manages one copy under `<TAFFISH_HOME>/share/skills/`. Standard personal installations link it from the two locations below. A [shared installation](system-administration.en.md) leaves personal directories alone. Use the installer's `--dry-run` to preview the paths.
@@ -73,7 +79,7 @@ To create all links, pass `--skill-links all` without `--no-skill`.
 | `--no-skill` | Skip deployment and remember the choice for this home. Existing copies and links remain usable. |
 | `--with-skill` | Re-enable deployment and restore missing links, defaulting to `all`. Any explicit `--skill-links` choice, including `none`, also re-enables deployment. |
 
-When upgrading from 0.13.0, use the [0.13.1 installer](quick-start.en.md#migration) to update the Skill. The original 0.13.0 script recognizes only the Skill in the 0.13.0 package. Neither `taf update` nor `taf upgrade` updates it. Pre-0.13 or nonstandard packages, individual executable downloads, `--verify none` and personal installations as root skip deployment. Explicit requests to deploy in those cases fail. Check the [installation summary and receipt](troubleshooting.en.md#receipt) even if the commands work.
+Use the [0.13.2 installer](quick-start.en.md#migration) to update all three commands and the managed Skill together. The original 0.13.0 script recognizes only the Skill in the 0.13.0 package. Neither `taf update` nor `taf upgrade` updates it. Pre-0.13 or nonstandard packages, individual executable downloads, `--verify none` and personal installations as root skip deployment. Explicit requests to deploy in those cases fail. Check the [installation summary and receipt](troubleshooting.en.md#receipt) even if the commands work.
 
 ## Verify the connection
 

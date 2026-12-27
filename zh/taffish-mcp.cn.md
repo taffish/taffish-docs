@@ -4,13 +4,13 @@
 
 > “请核对我安装的 Scanpy 1.13.1-r1。只想列出可用的数据集，应该用哪个参数？预览一下，别运行。”
 
-`taffish-mcp` 是随 TAFFISH 提供的本机 stdio 服务。上面的问题用一条 `readonly` 连接就够了。以下按 **0.13.1** 说明，使用前请核对客户端实际连接的版本。使用 0.13.0 请看[对应指南](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/taffish-mcp.cn.md)。
+`taffish-mcp` 是随 TAFFISH 提供的本机 stdio 服务。上面的问题用一条 `readonly` 连接就够了。以下按 **0.13.2** 说明，使用前请核对客户端实际连接的版本。旧版：[0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/taffish-mcp.cn.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/taffish-mcp.cn.md)。
 
 ## 目录
 
 - [什么时候使用](#什么时候使用) · [安装与验证](#安装与验证) · [客户端配置](#mcp-客户端配置)
 - [模式与工具](#当前工具接口) · [离线参考](#资源) · [Prompts](#prompts)
-- [按用途找 App](#find-apps) · [长预览与脚本纠错](#shell-pages)
+- [按用途找 App](#find-apps) · [按类型填值](#app-values) · [包装器参数](#wrapper-preview) · [长预览与脚本纠错](#shell-pages)
 - [查用法和预览](#典型工作流) · [执行条件与审批](#安全模型) · [故障排查](#故障排查) · [当前边界](#当前边界)
 
 ## 什么时候使用
@@ -75,7 +75,7 @@ taffish-mcp --version
 
 - `taffish_install_app` 和 `taffish_uninstall_app` 默认 `dryRun: true`，改成布尔值 `false` 才实施。安装可能下载依赖和描述包。逐项核对结果中的 `installed_p` 和 `interface`。
 - `taffish_update_index` 默认只刷新索引并记录来源。传 `syncInterfaceCatalog: true` 才会额外尝试核验并缓存 `catalog.json`。请单独看 `interface_catalog.status`：即使索引已保存，清单同步仍可能返回 `failed`。两种方式都不下载资料 ZIP，也不替换已启用的参数资料。
-- `taffish_create_project` 创建文件；`taffish_build_project` 写入启动器和快照，构建 Flow 即使缓存命中也可能改写 `taffish.toml` 的 `[dependencies]`，移除旧条目和注释。
+- `taffish_create_project` 创建文件；`taffish_build_project` 可写入启动器和快照。从 0.13.2 起，Flow 依赖一致时保留 `taffish.toml`；不一致时，即使构建命中缓存也可能重写 `[dependencies]`，移除旧条目和段内注释。
 
 ### 软件已是最新版，参数资料也最新吗？
 
@@ -142,7 +142,7 @@ taffish-mcp --version
 
 前者查安装，后者离线读取该安装已启用的 `help-v1` 描述，无需可写的临时目录。核对 `version_id` 和 `app.version`。共享安装须另查 `scope: "system"`，即使服务本身来自共享目录。`taffish_get_app_info` 完整结果中的 `record.interface` 是本地索引的推荐，不能证明已经安装或启用。把某次源码提交归到本机 App 前，先在 `taffish_inspect_app` 中核对 `trust.origin_kind` 和 `trust.source_commit_verified`。
 
-版本要带 `-rN`。也可直接把定位结果中的 `artifact_name` 作为 `target` 并省略 `version`。特别注意：`version` 会去掉一个小写 `v` 标签前缀；版本 ID 本身若为 `v1.2.3-r1`，传 `vv1.2.3-r1`。
+版本要带 `-rN`。也可直接把定位结果中的 `artifact_name` 作为 `target` 并省略 `version`。`version` 会去掉一个小写 `v` 标签前缀，保留大写 `V`。若版本 ID 为 `v1.2.3-r1`，请传 `vv1.2.3-r1`；只传 `v1.2.3-r1` 会选中 `1.2.3-r1`。
 
 ### 2. 从入口查到参数
 
@@ -152,6 +152,8 @@ taffish-mcp --version
 2. 从 `scenarios[].key` 和 `parameters[].id` 取值。单个参数的精简页保留定义和 `defaultLexemes`，可能省略完整规则和风险。规划前去掉 `compact`，用 `"entry":"#datasets"`、`"scenario":"list"` 和 `"parameter":"listDatasets"` 核对完整用法。单查参数没有场景。`common` 列常用项，必填条件要查类型、默认值和规则。
 3. 客户端截断结果时，若工具支持 `pageBytes`，可减至 2048 后重新查询。该值限制编码后的单页或单片，外层协议还占空间。翻页时在同一连接上原样保留选择条件、`compact`、`pageBytes` 和摘要。原先省略的选项继续省略。将 `nextOffset`、`nextCursor` 作为 `offset`、`cursor` 传回，直到 `nextCursor=null`。
 4. 出现 `fragment` 时，游标可能前进而偏移量不变。按顺序拼齐当前页，核对合并后 UTF-8 字节的 `frameSha256` 再解析。切换选择、修改页大小或游标过期时，去掉 `queryId`、`cursor` 和 `offset` 重新查。若摘要变化，重新核对来源并规划。
+
+<a id="app-values"></a>
 
 ### 3. 预览参数组合
 
@@ -170,17 +172,42 @@ taffish-mcp --version
 }
 ```
 
-`--list-datasets` 是命令行选项，`listDatasets` 才是参数 ID。不要传 `{"--list-datasets":"true"}`，也不要把 App 参数塞进 `args`。保留 `0`、`false` 等原始类型，未指定的参数省略。有 CWL 默认值时，缺键和显式 `null` 都会回填默认值，但只有后者算 `supplied`。示例值不会自动成为默认值。
+`values` 用参数 ID（`listDatasets`），不用命令行选项（`--list-datasets`）。按声明传原值，不加 Shell 引号，也不传 `args`。保留 `0`、`false`、`""` 的类型，未指定的参数省略。有 CWL 默认值时，缺键和显式 `null` 都会回填默认值，但只有后者算 `supplied`。示例值不是默认值。
 
-先看 `structuredContent` 外层的 `status` 和 `executionEligible`。正常预览也可能没有 `ok` 字段。即使 `isError=false`，也可能缺少输入或参数无效。
+其他用法若需要路径，看对应参数的**声明类型**。下表每项都是 `values` 中一个键的值，请换成实际路径。
 
-- 有 `binding` 时，查看 `binding.diagnostics` 和 `binding.assessment.effects`。否则直接看外层的 `diagnostics` 和可能返回的 `assessment.effects`。缺少这些字段时，仍不能排除覆盖文件等风险。
+| 声明类型 | JSON 值 |
+| --- | --- |
+| `File` | `{"class":"File","path":"example.nwk"}` |
+| `Directory` | `{"class":"Directory","path":"example-dir"}` |
+| `string` | `"example.nwk"` |
+
+`File` 和 `Directory` 不接受裸字符串（诊断码 `invalid`）。只传 `class` 仍缺路径映射（`needs_resource`）。请补上 `path`，不要照抄帮助中的 `resourceHint`。
+
+先看 `structuredContent` 外层的 `status` 和 `executionEligible`。从 0.13.2 起，App 计划的文本预览优先显示这两项。客户端仍应按键读取完整对象。正常预览可能没有 `ok`，`isError=false` 也可能伴随无效输入。
+
+- 若绑定受阻，先查外层 `diagnostics` 中具体的 `field`、`message` 和适用的 `rule`，再看通用的 `not_ready`。数组下标从 0 起。遇到 `needs_input` 时检查缺项，按提示更正类型或补齐资源后重新规划。
+- 有 `binding` 时查看 `binding.diagnostics` 和 `binding.assessment.effects`，否则在外层查 `assessment.effects`。缺少信息时仍不能排除覆盖文件等风险。
 - 本例外层 `argv` 应为 `["taf-scanpy-v1.13.1-r1","scanpy-prepare-datasets","--list-datasets"]`，`executed=false`。`binding.argv` 首词为描述中的 `taf-scanpy`。请勿把 `argv` 用空格拼成 shell 命令。
-- `preview_only` 只表示预览。传入 `context` 时，即使值为 `{}`，也只可预览。
+- `binding.status=ready` 只说明参数已绑定。只读连接上外层仍为 `status=preview_only`、`executionEligible=false`，原因见 `restriction`。传入 `context` 时，即使值为 `{}`，也只可预览。只有 `executionEligible=true` 才能[申请独立审批](#安全模型)。
+
+<a id="wrapper-preview"></a>
 
 ### 4. 另查包装命令、脚本或 Flow
 
-- 只想看包装层如何编译，可向 `taffish_compile_app_invocation` 传相同的 `target`、版本、范围和 `"args":["scanpy-prepare-datasets","--list-datasets"]`。需要匹配的本地索引记录和已安装源码。编译成功也只是 `compiled=true`，`executed=false`，`app_option_validity=unknown`，不能推翻参数检查失败。
+预览包装器需要匹配的本地索引记录和已安装源码。向 `taffish_compile_app_invocation` 传入：
+
+```json
+{"target":"scanpy","version":"1.13.1-r1","scope":"user","args":["scanpy-prepare-datasets","--list-datasets"]}
+```
+
+`args` 是调用端 Shell 解析、启动器处理后剩下的字符串数组。去掉启动器名和它消耗的 `--` 或 `--compile`，保留程序、子命令、上游自己的 `--` 和下一层 Shell 仍需要的字面字符。例如[拼接 Shell 文本的示例包装器](taf-script-tutorial.cn.md#wrapper-calls)中，标题在 `values` 里是 `"A (B)"`，在 `args` 中则是 `"'A (B)'"`。普通逐项转发不加这层单引号。
+
+- 编译结果中，`compiled=true` 看 `shell`，`compiled=false` 看 `error`。两者都返回 `executed=false`、`app_option_validity=unknown`。编译不能验证上游选项，也不能绕过失败的规划。
+- 从 0.13.2 起，编译成功或失败时 `structuredContent.args` 都是数组。省略 `args` 或传 `[]` 均回显 `[]`（此前为 `false`），`[""]` 是一个空字符串参数。按数组长度判断。若安装查询等前置步骤失败，可能没有该字段。
+
+**脚本和 Flow**
+
 - 用 `taffish_validate_source` 检查草稿，或用 `taffish_compile_source` 预览。见[纠错示例](agent-skill.cn.md#check-draft)和 [TAF 教程](taf-script-tutorial.cn.md)。
 - 查询 `taffish_inspect_project` 时，先确认 `project.ok`，再根据 `paths.main_file` 判断声明的入口。项目检查失败时，请直接核对 `taffish.toml` 的 `[package].main`。资源 `taffish://project/current/src/main.taf` 始终指向这个固定路径。
 - 已保存脚本或项目可用 `taffish_plan_invocation`，分别传 `kind: "file"` 和 `path`，或 `kind: "project"` 和 `startDir`。`args` 为字符串数组；用 `inputs`、`outputs` 列出文件。`stdin` 只能指定输入文件，省略表示 EOF，不读取协议流。

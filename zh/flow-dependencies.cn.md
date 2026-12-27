@@ -2,7 +2,7 @@
 
 [English](../en/flow-dependencies.en.md) | [中文](flow-dependencies.cn.md)
 
-Flow 的 `[[taf: ...]]` 指出某一步调用哪个命令，`[dependencies]` 则告诉安装器要准备哪个版本。本页用 TAFFISH 0.13.1 演示如何核对二者。输出目录、报告和交付要求见 [Flow 开发者指南](taf-flow-developer-guide.cn.md)。
+Flow 的 `[[taf: ...]]` 指出某一步调用哪个命令，`[dependencies]` 则告诉安装器要准备哪个版本。本页用 TAFFISH 0.13.2 演示如何核对二者。输出目录、报告和交付要求见 [Flow 开发者指南](taf-flow-developer-guide.cn.md)。 嵌套步骤的后端选择见[后端优先级](container-apps.cn.md#backend-selection)。
 
 ## 目录
 
@@ -72,6 +72,8 @@ taffish src/main.taf @count: --quiet @:
 
 对照两次输出。第一份应包含 `taf-contract-demo-v0.1.0-r1 --compile --count 3`，第二份在 `3` 后追加 `--quiet`。固定参数由父流程提供，可选块只在传入时增加参数。这个例子不验证子工具是否存在、重复 `--count` 时谁优先，也不代表项目可以发布。
 
+再试 `taffish src/main.taf @count: 'sample A' '' @:`。子启动器的编译行应含 `--count 3 'sample A' ''`，最后两项分别是含空格的值和空串。它们能否原样到达最终工具，还要看[子启动器如何转发](taf-script-tutorial.cn.md#wrapper-calls)。
+
 ## `[[taf: ...]]`
 
 语法：
@@ -137,9 +139,7 @@ done < "$outdir/00_inputs/bam_files.tsv"
 `[[taf: ...]]` 调用。也就是说，flow 源码里应该能直接看到“这个步骤调用哪个 taf app、
 哪个版本、传递哪些参数”，而不是只在文档、`commands.sh` 或某个变量中间接出现。
 
-当参数来自运行时 shell 变量时，注意保留运行时展开语义。上面例子中的 `'"$bam"'`
-表示把 `"$bam"` 保留到生成后的 shell 脚本中，而不是在 TAFFISH 编译 step 时提前展开。
-这些变量还应该在调用前 `export`，因为依赖调用可能被物化为独立的 step shell。
+运行生成的 Flow 时，每个块先编译内联调用，再执行块正文。上例的子入口会拼接 Shell 文本，`'"$bam"'` 把 `"$bam"` 留给子脚本执行时展开；只写 `"$bam"` 会提前读值，拿不到循环内刚读入的路径。运行步骤前要 `export` 相应变量。
 在 `while read ... < file` 循环中，taf 调用通常要接 `</dev/null`，避免底层工具或容器
 入口读取 stdin 时消耗循环输入。
 
@@ -262,14 +262,14 @@ taf-align = ["2.0.0-r1", "2.1.0-r1"]
 [[taf: taf-fastqc fastqc --version]]
 ```
 
-这里把 `fastqc --version` 交给工具。Flow 编译器已在每个启动器后插入 `--compile`，额外写入的 `--` 会传到 FastQC。请在 `taffish.toml` 中明确列出这两种选择。
+这里把 `fastqc --version` 交给工具。内联调用会自动补入 `--compile`，不要额外添加启动器的 `--`，否则它也会成为子脚本的实参。请在 `taffish.toml` 中明确列出这两种选择。
 
 ```toml
 [dependencies]
 taf-fastqc = ["0.12.1-r1", "latest"]
 ```
 
-在 0.13.1 中，按下一节的步骤构建两次，检查两个值都还在。即使交换调用顺序，结果也一样。两条命令可能指向同一版。依赖声明指导安装，生成的 Shell 仍按源码中的命令名调用。复跑指定版本时，请在每个调用点写出完整的启动器名，并核对 `PATH` 实际选中的程序。
+从 0.13.1 起，混用时可以保留显式声明的 `latest`。按下一节的步骤构建两次，检查两个值都还在。即使交换调用顺序，结果也一样。两条命令可能指向同一版。依赖声明指导安装，生成的 Shell 仍按源码中的命令名调用。复跑指定版本时，请在每个调用点写出完整的启动器名，并核对 `PATH` 实际选中的程序。
 
 ## 依赖同步
 
@@ -282,7 +282,12 @@ taf build
 taf check
 ```
 
-Flow 命令构建先同步 `[dependencies]`，再查构建缓存。因此即便显示 `up_to_date`，过时条目和节内注释也可能已删除。检查清单差异，尤其是同一命令的多版本调用。主文件中没有可识别的调用时，手写声明也可能被移除。不要用虚假调用保留它。
+构建 Flow 启动器时，先同步 `[dependencies]`，再查缓存。从 0.13.2 起：
+
+- 依赖命令和对应版本一致时，`taf build` 保留原文件及注释。
+- 有变化时，构建程序重新生成该节，把 UTF-8 临时文件写在同一目录，保留权限位，再原子替换 `taffish.toml`。过时条目和节内注释可能被移除，即使启动器显示 `up_to_date` 也要检查差异。
+
+主文件中没有可识别的调用时，手写声明也可能被移除。不要用虚假调用保留它。旧版 Linux/LispWorks 构建写回非 ASCII 文本时可能截断文件，使用旧版重建前先备份；若已损坏，从可靠副本恢复。
 
 ## 安装行为
 

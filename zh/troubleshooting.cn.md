@@ -2,7 +2,7 @@
 
 [English](../en/troubleshooting.en.md) | [中文](troubleshooting.cn.md)
 
-**适用于 TAFFISH 0.13.1。** 先用 `taf --version` 核对版本。旧版指南见 [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/troubleshooting.cn.md) 及 [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
+**适用于 TAFFISH 0.13.2。** 先用 `taf --version` 核对版本。旧版指南见 [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/troubleshooting.cn.md)、[0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/troubleshooting.cn.md) 及 [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)。
 
 先定位失败的步骤。安装结束有警告时，先看[安装后汇总](#post-install)。已安装但命令找不到时，核对[路径和范围](#path)。
 
@@ -10,6 +10,8 @@
 
 - [安装后出现警告](#post-install)
 - [找不到 `taf` 或已安装的 App 命令](#找不到-taf-或已安装的-app-命令)
+- [升级后脚本仍有旧行为，或路径被展开](#old-output)
+- [构建后 Flow 的 `taffish.toml` 被改写或截断](#flow-manifest)
 - [系统级安装看起来是空的](#系统级安装看起来是空的)
 - [安装器拒绝替换或 Skill 未更新](#receipt)
 - [Linux 上能显示版本却不能查询](#linux-runtime)
@@ -20,6 +22,7 @@
 - [诊断或修复已有安装](#诊断或修复已有安装)
 - [GitHub 认证或发布失败](#github-认证或发布失败)
 - [GHCR 镜像拉取失败](#ghcr-镜像拉取失败)
+- [`taf run` 读不到标准输入或输出缺失](#run-streams)
 - [Docker permission denied](#docker-permission-denied)
 - [Podman machine 或 crun 报错](#podman-machine-或-crun-报错)
 - [Apptainer 缺少 `mksquashfs`](#apptainer-缺少-mksquashfs)
@@ -37,7 +40,7 @@
 
 ## 安装后出现警告
 
-先检查安装器退出状态。若返回非零，请停在报错步骤，核对[安装收据和 Skill](#receipt)。看到 `TAFFISH 0.13.1 installed` 且退出码为 0 后，再看安装后各项的汇总。下面是只需重试索引更新的例子。
+先检查安装器退出状态。若返回非零，请停在报错步骤，核对[安装收据和 Skill](#receipt)。看到 `TAFFISH 0.13.2 installed` 且退出码为 0 后，再看安装后各项的汇总。下面是只需重试索引更新的例子。
 
 ```text
 post-install: doctor=ok config=skipped update=warning
@@ -89,11 +92,29 @@ taffish-mcp --version
 "$HOME/.local/bin/taf" doctor --user --json
 ```
 
-0.13.1 的 `core_command_path` 警告会列出与收据冲突的核心命令。在 `evidence.conflicts` 中比较 `expected` 和 `actual`，调整 `PATH` 顺序。旧收据没有 `bin_dir` 时可能无警告，仍要核对上面的路径。若 App 使用了旧编译器，还要检查 `TAFFISH` 环境变量。
+从 0.13.1 起，`core_command_path` 警告会列出与收据冲突的核心命令。在 `evidence.conflicts` 中比较 `expected` 和 `actual`，调整 `PATH` 顺序。旧收据没有 `bin_dir` 时可能无警告，仍要核对上面的路径。若 App 使用了旧编译器，还要检查 `TAFFISH` 环境变量。
 
 如果自定义了 `TAFFISH_USER_HOME`，还要加入它的 `bin` 子目录。系统级安装默认把
 核心命令和 app 命令都放在 `/usr/local/bin`；共享命令找不到时运行
 `taf doctor --system` 检查。
+
+<a id="old-output"></a>
+
+## 升级后脚本仍有旧行为，或路径被展开
+
+按[升级与回退](quick-start.cn.md#migration)一起更新 `taf`、`taffish` 和 `taffish-mcp`，再核对[实际路径](#path)。
+
+- 标准启动器运行时通过 `TAFFISH` 或 `PATH` 选择编译器，使用新编译器即可保留。若改了项目源码或帮助，运行 `taf build` 更新快照。
+- 以前用 `taf compile`、启动器 `--compile` 等导出的 shell 脚本不会自行更新。用新编译器按原参数重新生成，另存后比较自动挂载和拉取命令，再验证运行结果。
+- 0.13.2 会为自动挂载的主目录、工作目录和容器工作目录加引号。手写 shell 中，`::*WORKDIR*::` 和 `::*LOADDIR*::` 展开为原生路径；未引用的 `sample[1]` 可能匹配 `sample1`。在生成的 shell 中检查引号。要引用 shell 运行时所在的目录，可用 `"$PWD"`。
+
+<a id="flow-manifest"></a>
+
+## 构建后 Flow 的 `taffish.toml` 被改写或截断
+
+旧版 Linux/LispWorks 重写含非 ASCII 文本的清单时可能截断文件。若仍要用旧版重建，先备份。若已损坏，停止构建，保留现场并从可信的完整副本恢复，核对未提交的修改。升级不能找回丢失的内容。
+
+用 0.13.2 核对主文件中的调用和[依赖声明](taffish-toml-spec.cn.md#dependencies)。命令和版本一致时，`taf build` 保留原文件；有变化时会用 UTF-8 原子替换清单，可能移除过期项及依赖节内注释。核对差异并重跑 `taf check`。
 
 ## 系统级安装看起来是空的
 
@@ -149,13 +170,13 @@ fi
 
 ## Linux 上能显示版本却不能查询
 
-0.13.1 的 x86-64 Linux 包内置 Han Lisp 0.5.1 的进程启动模块，不用另装 C 编译器。除 glibc 2.17+ 外，获取安全随机字节需要 `getrandom`；受监督或后台进程还需要支持文件封印的 `memfd_create`、可访问的 `/proc/self/fd` 和加载内嵌模块的权限。内核版本号不足以判断这些能力。
+0.13.2 的 x86-64 Linux 包内置 Han Lisp 0.5.1 的进程启动模块，不用另装 C 编译器。除 glibc 2.17+ 外，获取安全随机字节需要 `getrandom`；受监督或后台进程还需要支持文件封印的 `memfd_create`、可访问的 `/proc/self/fd` 和加载内嵌模块的权限。内核版本号不足以判断这些能力。
 
-用实际账户做一次所需查询或调用预览。含中文路径请使用 UTF-8 环境并核对 `taf config path --user`。在精简镜像中，若 `mktemp` 链接到 BusyBox 导致 `taf run` 创建临时目录失败，可改用独立的 GNU Coreutils 命令。
+用实际账户做一次所需查询或调用预览。含中文等非 ASCII 字符的路径请使用 UTF-8 环境并核对 `taf config path --user`。在精简镜像中，若 `mktemp` 链接到 BusyBox 导致 `taf run` 创建临时目录失败，可改用独立的 GNU Coreutils 命令。
 
 ## macOS 上 `taffish` 找不到运行库
 
-0.12.0、0.13.0 和 0.13.1 的 Apple Silicon 程序仅链接 macOS 系统库，最低版本为 macOS 15。若提示找不到 `libzstd`，先用 `command -v` 核实是否选中了旧命令或自建程序。
+0.12.0、0.13.0 至 0.13.2 的 Apple Silicon 程序仅链接 macOS 系统库，最低版本为 macOS 15。若提示找不到 `libzstd`，先用 `command -v` 核实是否选中了旧命令或自建程序。
 
 已发布的 0.11.0 Apple Silicon 程序依赖 Homebrew `zstd`。升级完成前请保留它；缺少旧收据时安装器可能需要运行原命令来识别身份。仅针对 0.11.0 可运行：
 
@@ -217,7 +238,7 @@ taf upgrade --interfaces agat 1.7.0-r1
 
 系统安装每一步都加 `--system`。索引明确没有推荐时，不要靠重装补资料。若提示来源或摘要有误，请保留原件并核对索引来源。普通重复安装不会刷新资料；核对计划后才给最后一条加 `--yes`。详见[参数资料指南](app-interfaces.cn.md)。
 
-若 0.13.0 的 `taf which` 或 `taf doctor` 无法读取带小数的有效参数描述（如部分 BEDTools、BEDOPS 版本），先用 0.13.1 重查同一安装。仍报错时再检查实际来源和摘要。
+若 0.13.0 的 `taf which` 或 `taf doctor` 无法读取带小数的有效参数描述（如部分 BEDTools、BEDOPS 版本），先用 0.13.1 或更高版本重查同一安装。仍报错时再检查实际来源和摘要。
 
 ## `taf install` 找不到 app
 
@@ -240,6 +261,8 @@ taf list --online
 维护者，也可以手动触发 index 自动化。
 
 先用 `taf info augustus` 查看默认推荐。若没有推荐，用 `taf list --online --json` 查看该包的 `versions`，从中选择完整 ID。仅写上游版本时按原文精确匹配，不支持范围或模糊匹配。
+
+如果完整 `version_id` 本身以小写 `v` 开头（如 `v0.1.0-r1`），将它作为独立版本参数时用 `vv0.1.0-r1`。解析器会去掉一个标签前缀。仅传上游版本时仍写 `v0.1.0`。运行 `taf info APP vv0.1.0-r1 --compact --json`，确认 `version_id` 是 `v0.1.0-r1`，再复用返回的 `selector`。只指定 App 名时查到的是推荐版。
 
 下列命令会实际安装，前两种写法需要默认推荐，后两种固定同一版本。任选一条，先在 `install` 后加 `--dry-run` 预览，确认后再执行。若 `taf list` 已列出所选版本，请跳过预览和安装：普通安装即使加了 `--dry-run` 也会拒绝已有版本。
 
@@ -302,13 +325,27 @@ gh auth status
   才加 `--create-repo --public`。不要用 `--yes` 测试登录。
 - **如果 `release.md` 被拒绝**：使用 `--release` 时，首行用作发布提交的摘要，全文用作 GitHub Release 说明。
   从 0.8.1 起，首行不能是默认占位符 `TODO` 或 `TODO: release summary`；正常摘要中可以出现 `todo`。
-- **如果发布中断**：先在 GitHub 核对哪些提交、tag 或 Release 已存在。
-  应保持仓库、渠道、选项和 `release.md` 不变，再重试原命令；已匹配的步骤会跳过。
-  如果提交、tag 或 Release 有冲突，请停止，不要靠覆盖来强行重试。
+
+<a id="publish-retry"></a>
+
+**`taf publish --yes` 出错后能否改选项？** 先核对 Git 和 GitHub 上的提交、标签和 Release，再看本次使用的 TAFFISH 用户目录下的事务记录。下方第二行以 `example/my-tool`、标签 `v0.1.0-r1` 为例：
+
+```text
+${TAFFISH_USER_HOME:-$HOME/.local/share/taffish}/history/publish/<owner>--<repo>/<tag>.json
+${TAFFISH_USER_HOME:-$HOME/.local/share/taffish}/history/publish/example--my-tool/v0.1.0-r1.json
+```
+
+- **新发布未通过首次仓库预检。** 0.13.2 在预检通过后、构建或修改本地 Git 仓库前才新建事务。预检失败可能留下失败历史事件，不等于已有事务。确认未建事务后可修正选项；例如确认仓库不存在且获准公开建仓时，补上 `--create-repo --public` 重新预演，确认后再执行。
+- **已有事务，包括 0.13.1 留下的记录。** 预检失败会保留原记录。即使 `commit` 为空，也要保留原仓库、渠道、构建和建仓选项及 `release.md`。原来没加 `--create-repo` 时，先恢复访问权限，或经授权手动创建确实缺失的仓库，核对可见性和发布保护策略。去掉 `--yes` 预演，确认后按原命令续发，匹配的步骤会跳过。
+- **提示同一发布正在进行。** 共用同一 TAFFISH 用户目录时，同仓库同标签的第二条并发 `--yes` 在读取事务前即报 `[publish:conflict]`。等第一条结束后核实结果。锁释放后 `.json.lock` 可能仍在，请保留。预演不加锁，不写事务或发布历史，也不预留渠道。
+
+如果提交、标签或 Release 有冲突，请停止。不要删除事务记录以更改选项；记录损坏或缺失也不代表可以覆盖远端对象。
 
 ## GHCR 镜像拉取失败
 
 app 可能安装成功，但运行时因为镜像无法拉取而失败。
+
+0.13.2 生成的脚本将自动拉取输出送到 stderr。拉取失败时，脚本在运行容器的 `run` 或 `exec` 前退出：Docker 和 Podman 保留 `pull` 的退出码，Apptainer 返回 1。若数据中出现拉取进度，检查[旧脚本](#old-output)和 `2>&1` 等重定向。单独重试失败的命令，立即核对退出码；外层管道可能只报告最后一条命令的状态。
 
 检查：
 
@@ -323,6 +360,12 @@ app 可能安装成功，但运行时因为镜像无法拉取而失败。
 docker pull ghcr.io/taffish/APP:VERSION-rRELEASE
 podman pull ghcr.io/taffish/APP:VERSION-rRELEASE
 ```
+
+<a id="run-streams"></a>
+
+## `taf run` 读不到标准输入或输出缺失
+
+从 0.13.2 起，`taf run` 按原始字节传递非终端 stdin、stdout 和 stderr。若程序依赖标准输入，请用管道或文件重定向提供数据：直接从终端读取仍会得到 EOF。调用方关闭的标准流会分别接到 `/dev/null`；关闭输入会读到 EOF，关闭输出则丢弃对应内容。检查外层管道、重定向顺序和生成的脚本，尤其要确认接收命令是否另有 `< file` 覆盖管道输入。
 
 ## Docker permission denied
 
@@ -540,6 +583,10 @@ taf run -- --help
 如果不加 `--`，`--help`、`--version` 或 `--compile` 等参数可能会被 TAFFISH
 wrapper 自己处理。
 
+这两条是直接运行。预览第一条用 `taf-my-tool --compile --help`，不要再加启动器的 `--`。内联调用会补 `--compile`，同样不带这个分隔符。上游自己需要的 `--` 仍要保留。若 `taf-my-tool -- sample.fa` 尝试运行 `sample.fa`，请查看[命令模式](taf-script-tutorial.cn.md#wrapper-calls)：对本例应写 `taf-my-tool my-tool sample.fa`。
+
+路径被拆开或括号触发语法错误时，检查 `::*ARGV*::` 和命令模式拼出的 shell 文本。调用端加引号并不能保证下一层仍收到原值。核对实际接收端的参数个数、顺序和原值；外层 `sh -n` 通过不代表容器内 Bash 正文有效。
+
 ## `exec`: executable file not found
 
 简单容器 wrapper 中不要这样写：
@@ -622,8 +669,7 @@ taf build --image --backend podman
 taf run --backend podman -- --help
 ```
 
-如果 app 源码明确写了 `<taf-app:docker:...>` 或 `<taf-app:podman:...>`，
-`taf run --backend` 不会覆盖这种显式标签。
+`taf run --backend` 的选择优先于 `TAFFISH_CONTAINER_BACKEND`。从 0.13.2 起，这一选择沿自动编译的 `[[taf: ...]]` 逐层传递，即使父级没有容器。含 `container` 的标签（包括 `<docker/container:...>`）都使用这个选择；不可用时编译失败。若子步骤必须用其他后端，只列具体后端，例如 `<taf-app:podman:...>`。手写 shell 调用不在传递链内，`taf run -- --backend docker` 则把选项交给 App。
 
 对于已经安装好的 `taf-*` 命令，或者直接使用 `taffish` 编译时，不会经过
 `taf run --backend`。如果需要让泛化 `<container:...>` 标签使用某个指定后端，

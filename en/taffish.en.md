@@ -7,7 +7,7 @@ commands. For example, `taf-fastqc-v0.12.1-r1` selects FastQC 0.12.1, packaging 
 An older script can still use that revision after an upgrade if you keep it installed.
 Reproducing the results also depends on the inputs, parameters, databases and environment.
 
-**TAFFISH 0.13.1** · Check your installation with `taf --version`. [Core releases](https://github.com/taffish/taffish/releases) · Earlier guides [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)
+**TAFFISH 0.13.2** · Check your installation with `taf --version`. [Core releases](https://github.com/taffish/taffish/releases) · Earlier guides [0.13.1](https://github.com/taffish/taffish-docs/tree/v0.13.1) / [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)
 
 The three commands have different roles:
 
@@ -76,6 +76,7 @@ taf doctor --user
 The three commands should come from the same installation. Check the installation
 receipt if there are multiple builds of one version. Prebuilt programs need no
 separate Lisp installation, and not every task needs every tool listed by `taf doctor`.
+On upgrade, keep standard launchers if `TAFFISH` or `PATH` selects the new compiler. Regenerate previously exported shell scripts.
 
 | Default location | User installation | System installation |
 | --- | --- | --- |
@@ -156,7 +157,7 @@ intentionally omits a required positional argument and should exit with status 1
 printf '%s\n' '<shell>' 'cat "::$1::"' | taffish --
 ```
 
-In 0.13.1 the diagnostic points to `::$1::` at line 2, column 6. Keep the
+In 0.13.2 the diagnostic points to `::$1::` at line 2, column 6. Keep the
 placeholder, pass the path containing a space as one argument and compile again.
 
 ```sh
@@ -369,7 +370,9 @@ echo "argv   : ::*ARGV*::"
 The last line displays joined shell text; it does not preserve the original
 argv boundaries. Ordinary placeholders also insert raw text, while a supplied
 `@:` block encodes each token separately. Do not treat display text as safe
-argument forwarding. See the [TAF Script Tutorial](taf-script-tutorial.en.md).
+argument forwarding. See the [TAF Script Tutorial](taf-script-tutorial.en.md#wrapper-calls).
+
+Starting with 0.13.2, `::*WORKDIR*::` and `::*LOADDIR*::` preserve native paths, including literal brackets. Check quoting in handwritten shell: an unquoted `sample[1]` can match `sample1`.
 
 TAFFISH escaping is not general shell-style escaping. Only a few syntax characters are consumed by specific parsers.
 
@@ -434,14 +437,16 @@ Simplified compiled shape:
 
 ```sh
 # choose a backend, for example podman
-podman image exists ghcr.io/taffish/fastqc:0.12.1-r1 || podman pull ghcr.io/taffish/fastqc:0.12.1-r1
+if ! podman image exists ghcr.io/taffish/fastqc:0.12.1-r1; then
+  podman pull ghcr.io/taffish/fastqc:0.12.1-r1 >&2 || exit "$?"
+fi
 podman run --rm -i \
   -w "$PWD" \
   -v "$HOME:$HOME" \
   -v "$PWD:$PWD" \
   -e "HOME=$HOME" \
   -e "USER=$USER" \
-ghcr.io/taffish/fastqc:0.12.1-r1 \
+  ghcr.io/taffish/fastqc:0.12.1-r1 \
   fastqc --version
 ```
 
@@ -449,10 +454,9 @@ The exact backend command differs between Docker, Podman, and Apptainer, but the
 important model is the same:
 
 - TAFFISH chooses a container backend.
-- TAFFISH checks or pulls the image when needed.
+- TAFFISH checks or pulls the image when needed. Automatic pulls send output to stderr. The script stops if the [pull fails](container-apps.en.md#image-pulls).
 - TAFFISH sets the container working directory to the current TAFFISH workdir.
-- TAFFISH bind-mounts the user home path and the current workdir into the same
-  paths inside the container.
+- TAFFISH mounts the home and working directories at the same paths. Version 0.13.2 quotes automatic mounts and the container working directory to preserve spaces and brackets.
 - TAFFISH passes common environment variables such as `HOME` and `USER`.
 - The command body is executed inside the container image.
 
@@ -478,7 +482,7 @@ In a FastQC wrapper project that uses the generic tag, choose a backend at runti
 taf run --backend docker -- --version
 ```
 
-`--backend` only forces generic container tags such as `<container:...>` or `<taf-app:container:...>`. If the tag explicitly says `<docker:...>`, `<podman:...>`, `<taf-app:docker:...>`, or `<taf-app:podman:...>`, TAFFISH respects that explicit backend.
+`--backend` applies to tags whose candidates include `container`, including `<docker/container:...>`. Starting with 0.13.2, an explicit `taf run` choice reaches every automatically compiled inline Flow call. Tags listing only concrete backends still follow their declared order. See [backend selection](container-apps.en.md#backend-selection).
 
 For installed `taf-*` commands or direct `taffish` compilation, use
 `TAFFISH_CONTAINER_BACKEND=apptainer|podman|docker` to force generic
@@ -632,8 +636,8 @@ podman run --rm -i \
   my-tool --alpha 1
 ```
 
-The built launcher handles `--help`, `--version` and `--compile`. A leading `--`
-ends launcher options only. After that, `<taf-app:...>` inspects the first argument.
+The built launcher handles `--help`, `--version` and `--compile`. It consumes a leading `--` only on a direct run. Omit that separator after `--compile`, in inline calls and in raw MCP `args`. See [four ways to pass the same command](taf-script-tutorial.en.md#wrapper-calls).
+Then `<taf-app:...>` inspects the first argument.
 If it is nonempty after trimming spaces and tabs and does not start with `-`, the
 block body is replaced by all arguments joined with spaces. For example,
 `taf-my-tool helper --help` runs `helper` in the same environment. Setting
@@ -667,6 +671,8 @@ taf build
 uses a frozen snapshot of source and documentation. Rebuild after changes. By default
 `taf build` does not build an image. See [Recommended Development Workflow](#recommended-development-workflow).
 
+Starting with 0.13.2, TAFFISH writes run scripts and launchers as UTF-8. `taf run` passes nonterminal stdin, stdout and stderr through byte for byte, without transcoding piped data. Terminal input still reads as EOF. Each closed stream uses `/dev/null` independently: closed input reads as EOF and closed output is discarded.
+
 ### Hub Commands
 
 Refresh your personal index, then query the local cache. Skip the last line if FastQC `0.12.1-r1` is already installed in your user scope.
@@ -680,10 +686,10 @@ taf install --dry-run fastqc 0.12.1-r1
 ```
 
 If you only know the task, try a [keyword search](taffish-hub.en.md#local-search).
-In 0.13.1, `taf search` also checks metadata from the recommended release.
+Since 0.13.1, `taf search` also checks metadata from the recommended release.
 Matches and their order may change. For scripts that need a specific release,
 check `version_id` in [`taf info --compact --json`](index-json-spec.en.md#compact-query)
-and pass the returned `selector` to select it again.
+and pass the returned `selector` to select it again. For example, use `vv1.0-r1` for the full ID `v1.0-r1` because the selector strips one leading lowercase `v`.
 
 Without a version, the package recommendation or command default applies.
 `taf info` and ordinary indexed `taf install` also accept an upstream version.
@@ -869,7 +875,7 @@ Useful source-side documents:
 - [Contributing](https://github.com/taffish/taffish/blob/main/CONTRIBUTING.md)
 - [Security Policy](https://github.com/taffish/taffish/blob/main/SECURITY.md)
 
-The 0.13.1 source includes Han Lisp 0.5.1. Prebuilt commands need no separate
+The 0.13.2 source includes Han Lisp 0.5.1. Prebuilt commands need no separate
 Han installation. The macOS release build uses SBCL without core compression;
 a regular Homebrew SBCL build may still need `zstd`. Linux x86-64 release builds
 use LispWorks under separate runtime terms. In addition to glibc 2.17 or later,
@@ -884,7 +890,7 @@ version. Han uses the MIT license; other bundled components retain their own lic
 
 ## TAFFISH App Project Structure
 
-In 0.13.1, `taf new my-tool --tool` creates this basic layout.
+In 0.13.2, `taf new my-tool --tool` creates this basic layout.
 
 ```text
 my-tool/
@@ -985,8 +991,7 @@ If the same flow requires multiple versions of one dependency, use an array, as 
 taf-aligner = ["1.0.0-r1", "1.0.0-r2"]
 ```
 
-Both versions are required. Building a flow launcher synchronizes dependencies
-before checking the cache and may rewrite `[dependencies]`, removing comments in that section.
+Both versions are required. Building a Flow launcher [synchronizes dependencies](flow-dependencies.en.md#dependency-sync) before checking the cache. When commands and versions match, the file stays untouched. Otherwise the build regenerates `[dependencies]` and atomically replaces the UTF-8 manifest, possibly removing comments in that section.
 If a version contains `-v`, declare a unique match first. See [Flow and dependencies](flow-dependencies.en.md).
 
 Optional `[upstream]` describes the original software, distinct from the wrapper's

@@ -4,13 +4,13 @@
 
 > “Check my installed Scanpy 1.13.1-r1. Which option lists the available datasets? Preview the call and stop before running it.”
 
-One `readonly` connection to `taffish-mcp`, the local stdio server bundled with TAFFISH, is enough to answer this question. This guide covers **TAFFISH 0.13.1**. Check the server your client actually uses. For 0.13.0, see the [previous guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/taffish-mcp.en.md).
+One `readonly` connection to `taffish-mcp`, the local stdio server bundled with TAFFISH, is enough to answer this question. This guide covers **TAFFISH 0.13.2**. Check the server your client actually uses. Previous guides: [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/en/taffish-mcp.en.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/taffish-mcp.en.md).
 
 ## Table Of Contents
 
 - [When to use it](#when-to-use-it) · [Installation and verification](#installation-and-verification) · [Client configuration](#mcp-client-configuration)
 - [Modes and tools](#current-tool-surface) · [Offline reference](#resources) · [Prompts](#prompts)
-- [Discover Apps](#find-apps) · [Read a long preview and correct a draft](#shell-pages)
+- [Discover Apps](#find-apps) · [Typed inputs](#app-values) · [Wrapper arguments](#wrapper-preview) · [Read a long preview and correct a draft](#shell-pages)
 - [Look up usage and preview a call](#typical-workflows) · [Execution and approval](#safety-model) · [Troubleshooting](#troubleshooting) · [Current boundaries](#current-boundaries)
 
 ## When to use it
@@ -75,7 +75,7 @@ Only `classic` offers these five management tools. Obtain permission before maki
 
 - `taffish_install_app` and `taffish_uninstall_app` default to `dryRun: true`. The boolean `false` applies changes. Installation may download dependencies and a description archive. Check each result's `installed_p` and `interface` separately.
 - `taffish_update_index` refreshes the Index and records its origin by default. Set `syncInterfaceCatalog: true` to also attempt to verify and cache `catalog.json`. Check `interface_catalog.status` separately: the manifest sync can report `failed` even after the Index was saved. Neither option downloads description ZIPs or replaces active descriptions.
-- `taffish_create_project` creates files. `taffish_build_project` writes a launcher and snapshot. Even a cached Flow build can rewrite `[dependencies]` in `taffish.toml`, removing stale entries and comments.
+- `taffish_create_project` creates files. `taffish_build_project` can write a launcher and snapshot. Since 0.13.2, a Flow build leaves `taffish.toml` untouched if the dependencies match. Otherwise even a cached build can rewrite `[dependencies]`, removing stale entries and comments in that section.
 
 ### If the software is current, is the help current too?
 
@@ -144,7 +144,7 @@ Pass the following to both `taffish_locate_app` and `taffish_get_app_interface`:
 
 The first locates the installation. The second reads its active `help-v1` description offline, even without writable temporary storage. Check `version_id` and `app.version`. Query `scope: "system"` separately for shared installations, even if the service itself comes from a shared directory. In the full `taffish_get_app_info` result, `record.interface` is the local Index recommendation. It cannot confirm installation or activation. Before attributing a commit to a local App, check `trust.origin_kind` and `trust.source_commit_verified` in `taffish_inspect_app`.
 
-Keep the packaging revision (`-rN`). Alternatively, use the returned `artifact_name` as `target` and omit `version`. One leading lowercase `v` in `version` is stripped as a tag prefix. If the actual version ID is `v1.2.3-r1`, send `vv1.2.3-r1`.
+Keep the packaging revision (`-rN`). Alternatively, use the returned `artifact_name` as `target` and omit `version`. The selector strips one leading lowercase `v` as a tag prefix but preserves uppercase `V`. For ID `v1.2.3-r1` send `vv1.2.3-r1`. Sending `v1.2.3-r1` selects `1.2.3-r1`.
 
 ### 2. Find an entry and a parameter
 
@@ -154,6 +154,8 @@ Continue with `taffish_get_app_interface`. Keep `target`, scope and version, and
 2. Copy `scenarios[].key` and `parameters[].id`. A compact parameter page retains the definition and `defaultLexemes` but may omit full rules and risks. Before planning, omit `compact` and check the full scenario with `"entry":"#datasets"`, `"scenario":"list"` and `"parameter":"listDatasets"`. A parameter-only lookup omits the scenario. Check types, defaults and rules to determine required inputs. `common` highlights frequent inputs.
 3. If the client truncates a response and the tool supports `pageBytes`, try 2048 and restart. This bounds an encoded page or fragment. The protocol adds overhead. To continue, keep the original selectors, `compact`, `pageBytes` and digests on the same connection. Leave omitted options out. Pass `nextOffset` and `nextCursor` as `offset` and `cursor` until `nextCursor=null`.
 4. With a `fragment`, the cursor can advance even when the offset stays fixed. Join the fragments of that page in order and verify `frameSha256` over its UTF-8 bytes before parsing. Drop `queryId`, `cursor` and `offset` after changing the selection or page size or when a cursor expires. If a digest changes, check the source again and replan.
+
+<a id="app-values"></a>
 
 ### 3. Preview the combination
 
@@ -172,17 +174,42 @@ If your installation returned that entry and scenario, replace both digest place
 }
 ```
 
-`--list-datasets` is the CLI option. `listDatasets` is the parameter ID. Do not send `{"--list-datasets":"true"}` or use `args` for an App plan. Preserve types, including `0` and `false`. Omit unspecified inputs. A CWL default applies to an omitted key and to an explicit `null`, but only the latter counts as `supplied`. Examples never set defaults automatically.
+Use parameter IDs (`listDatasets`), not CLI flags (`--list-datasets`), as keys in `values`. Send the original values without shell quoting or an `args` field. Keep `0`, `false` and `""` in their original types. Omit unspecified inputs. A CWL default applies to an omitted key and to an explicit `null`, but only the latter counts as `supplied`. Examples are not defaults.
 
-Read the outer `status` and `executionEligible` in `structuredContent`. A valid preview may omit `ok`. Even `isError=false` can accompany missing inputs or invalid values.
+When another scenario needs a path, check its **declared type**. Each example below is the value of one key in `values`. Substitute the actual path.
 
-- If `binding` is present, check `binding.diagnostics` and `binding.assessment.effects`. Otherwise read `diagnostics` and any `assessment.effects` directly on the result. Missing fields leave risks such as overwriting files unresolved.
+| Declared type | JSON value |
+| --- | --- |
+| `File` | `{"class":"File","path":"example.nwk"}` |
+| `Directory` | `{"class":"Directory","path":"example-dir"}` |
+| `string` | `"example.nwk"` |
+
+`File` and `Directory` reject plain strings (diagnostic code `invalid`). Supplying `class` alone leaves the path unmapped (`needs_resource`). Provide `path` rather than copying a `resourceHint` from the help.
+
+Read the outer `status` and `executionEligible` in `structuredContent` first. Since 0.13.2 the App plan text shows these first too. Clients should still read the complete object by key. A valid preview may omit `ok`, and `isError=false` can accompany invalid input.
+
+- If binding fails, read the specific `field`, `message` and applicable `rule` in the outer `diagnostics` before the generic `not_ready`. Array indexes start at zero. For `needs_input`, check for missing inputs. Correct types or supply missing resources as indicated and replan.
+- If `binding` is present, check `binding.diagnostics` and `binding.assessment.effects`. Otherwise look for `assessment.effects` on the outer result. Missing fields leave risks such as overwriting files unresolved.
 - For this example expect `argv` to be `["taf-scanpy-v1.13.1-r1","scanpy-prepare-datasets","--list-datasets"]` with `executed=false`. The first word of `binding.argv` is the description's `taf-scanpy`. Never join `argv` with spaces to make a shell command.
-- `preview_only` grants no execution permission. Supplying `context`, even `{}`, also limits the call to a preview.
+- `binding.status=ready` means only that binding succeeded. On a read-only connection the outer result still says `status=preview_only` and `executionEligible=false`. Check `restriction` for the reason. Supplying `context`, even `{}`, also limits the call to a preview. Only `executionEligible=true` allows a [request for independent review](#safety-model).
+
+<a id="wrapper-preview"></a>
 
 ### 4. Check a wrapper, script or Flow separately
 
-- For a wrapper preview, pass the same `target`, version and scope plus `"args":["scanpy-prepare-datasets","--list-datasets"]` to `taffish_compile_app_invocation`. It needs a matching local Index record and installed source. Success means `compiled=true`, `executed=false` and `app_option_validity=unknown`. It cannot overturn a failed parameter check.
+Wrapper previews require a matching local Index record and installed source. Pass this to `taffish_compile_app_invocation`:
+
+```json
+{"target":"scanpy","version":"1.13.1-r1","scope":"user","args":["scanpy-prepare-datasets","--list-datasets"]}
+```
+
+`args` is the string array left after the calling shell and launcher process the command. Omit the launcher name and the `--` or `--compile` it consumes. Keep the program, subcommand, the tool’s own `--` and any literal characters needed by the next shell. For the [example wrapper that joins arguments into shell text](taf-script-tutorial.en.md#wrapper-calls), the title is `"A (B)"` in `values` but `"'A (B)'"` in `args`. Do not add those single quotes when forwarding individual arguments directly.
+
+- For `compiled=true` inspect `shell`. For `compiled=false` inspect `error`. Both return `executed=false` and `app_option_validity=unknown`. Compilation cannot validate upstream options or override a failed plan.
+- Since 0.13.2, `structuredContent.args` is an array on compilation success or failure. Omitting `args` or sending `[]` returns `[]` (formerly `false`). `[""]` contains one empty string. Check the array length. Earlier failures, such as an installation lookup error, can omit the field.
+
+**Scripts and Flows**
+
 - Check a draft with `taffish_validate_source` or preview it with `taffish_compile_source`. See the [repair example](agent-skill.en.md#check-draft) and [TAF tutorial](taf-script-tutorial.en.md).
 - In `taffish_inspect_project`, confirm `project.ok` before treating `paths.main_file` as the entry. If the check fails, inspect `[package].main` in `taffish.toml`. The resource `taffish://project/current/src/main.taf` always refers to that literal path.
 - For a saved script or project, use `taffish_plan_invocation` with `kind: "file"` and `path`, or `kind: "project"` and `startDir`. `args` is a string array. Declare files in `inputs` and `outputs`. Set `stdin` to an input file or omit it for EOF. Protocol input is never passed through.

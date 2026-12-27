@@ -2,7 +2,7 @@
 
 [English](../en/quick-start.en.md) | [中文](quick-start.cn.md)
 
-**TAFFISH 0.13.1** · [升级与回退](#migration) · [离线安装](#本地与离线安装) · [共享服务器](system-administration.cn.md) · [目录](#目录) · 旧版 [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/quick-start.cn.md) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)
+**TAFFISH 0.13.2** · [升级与回退](#migration) · [离线安装](#本地与离线安装) · [共享服务器](system-administration.cn.md) · [目录](#目录) · 旧版 [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/quick-start.cn.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/quick-start.cn.md) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)
 
 先在个人账户[安装 TAFFISH](#install)，再[运行 FastQC](#first-run) 验证容器能否启动。无需准备数据或编写脚本。已经装好工具时，可直接[按用途搜索](#find)或[为脚本固定版本](#pin)。
 
@@ -16,12 +16,12 @@
 
 准备 Bash 或 Zsh 和 `curl`。支持 Apple Silicon Mac（macOS 15 及以上）和 Linux x86-64（glibc 2.17 及以上、`tar`、`gzip` 和[相应内核能力](troubleshooting.cn.md#linux-runtime)）。
 
-**Linux 用户请先阅读[随包运行时条款](https://github.com/taffish/taffish/blob/v0.13.1/licenses/LISPWORKS-RUNTIME.txt)。** 第 2 版条款规定，安装或使用即表示接受。安装器告知后直接继续。不同意时请勿安装或使用。
+**Linux 用户请先阅读[随包运行时条款](https://github.com/taffish/taffish/blob/v0.13.2/licenses/LISPWORKS-RUNTIME.txt)。** 第 2 版条款规定，安装或使用即表示接受。安装器告知后直接继续。不同意时请勿安装或使用。
 
 **选择安装范围**。已有安装请先看[升级步骤](#migration)。
 
-- **个人安装（推荐）** 仅供当前账户使用，无需管理员权限。下方两条命令任选一条，均从 `v0.13.1` 标签取脚本，下载成功后安装[同版平台包](https://github.com/taffish/taffish/releases/tag/v0.13.1)。
-- **系统级安装** 供整台设备上的所有用户使用，需要管理员权限。固定安装 0.13.1 请按[系统管理员指南](system-administration.cn.md#系统级安装-taffish)操作。使用 `main` 上的安装器时，请选择[主仓库中的全局安装命令](https://github.com/taffish/taffish/blob/main/README-CN.md#标准安装)。
+- **个人安装（推荐）** 仅供当前账户使用，无需管理员权限。下方两条命令任选一条，均从 `v0.13.2` 标签取脚本，下载成功后安装[同版平台包](https://github.com/taffish/taffish/releases/tag/v0.13.2)。先确认所选站点已提供该标签和对应平台包。
+- **系统级安装** 供整台设备上的所有用户使用，需要管理员权限。固定安装 0.13.2 请按[系统管理员指南](system-administration.cn.md#系统级安装-taffish)操作。使用 `main` 上的安装器时，请选择[主仓库中的全局安装命令](https://github.com/taffish/taffish/blob/main/README-CN.md#标准安装)。
 
 即使核心程序已全局安装，`taf` 仍默认管理个人 App。管理共享 App 时请显式加上 `--system`，详见[安装范围示例](#选择用户级或系统级-scope)。
 
@@ -32,7 +32,7 @@
 **GitHub**
 
 ```sh
-(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL -o "$f" https://raw.githubusercontent.com/taffish/taffish/v0.13.1/install/install-taffish.sh && sh "$f" --user --version 0.13.1)
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL -o "$f" https://raw.githubusercontent.com/taffish/taffish/v0.13.2/install/install-taffish.sh && sh "$f" --user --version 0.13.2)
 ```
 
 <a id="gitee"></a>
@@ -40,7 +40,7 @@
 **Gitee** 适合访问 GitHub 较慢的网络。首次创建配置时使用中国镜像，已有配置默认保留。
 
 ```sh
-(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL -o "$f" https://gitee.com/taffish-org/taffish/raw/v0.13.1/install/install-taffish.gitee.sh && sh "$f" --user --version 0.13.1)
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL -o "$f" https://gitee.com/taffish-org/taffish/raw/v0.13.2/install/install-taffish.gitee.sh && sh "$f" --user --version 0.13.2)
 ```
 
 默认 `auto` 检查归档和程序两层摘要。要求两层都验签时，请准备 `gpg` 和 `gpgv` 并加 `--verify gpg`。载荷验签不认证脚本本身，严格部署请先[独立核实脚本来源](security-model.cn.md#安装器与镜像行为)。
@@ -56,7 +56,7 @@ command -v taf
 taf --version
 ```
 
-**个人安装** 默认应指向 `$HOME/.local/bin/taf`，显示版本 `0.13.1`。若使用默认路径并想继续使用原终端，可先执行下面一行，再核对一次。
+**个人安装** 默认应指向 `$HOME/.local/bin/taf`，显示版本 `0.13.2`。若使用默认路径并想继续使用原终端，可先执行下面一行，再核对一次。
 
 ```sh
 export PATH="$HOME/.local/bin:$HOME/.local/share/taffish/bin:$PATH"
@@ -92,7 +92,7 @@ taf-fastqc-v0.12.1-r1 --help
 taf-fastqc-v0.12.1-r1 --compile fastqc reads.fq.gz
 ```
 
-检查生成脚本中的镜像标签、挂载目录和输入路径。`--compile` 只打印脚本，不会拉取镜像或检查数据。需要逐项查参数时，可用 [Scanpy 示例](app-interfaces.cn.md)了解如何查阅指定版本的资料。
+检查生成脚本中的镜像标签、挂载目录和输入路径。`--compile` 只打印脚本，不会拉取镜像或检查数据。需要逐项查参数时，可用 [Scanpy 示例](app-interfaces.cn.md)了解如何查阅指定版本的资料。预览时省略直接运行用来分隔启动器选项的 `--`，保留程序本身需要的分隔符。遇到空格或括号，先看[包装器参数对照](taf-script-tutorial.cn.md#wrapper-calls)。
 
 ## 目录
 
@@ -163,33 +163,35 @@ sh install-taffish.gitee.sh --user --archive taffish-v0.11.0.tar.gz --verify gpg
 
 ### 本地与离线安装
 
-0.13.1 两个平台包均内置 Han Lisp 0.5.1 和所需运行时，无需另装 Lisp 或编译器。
+0.13.2 两个平台包均内置 Han Lisp 0.5.1 和所需运行时，无需另装 Lisp 或编译器。
 
 | 平台 | 完整平台包 | 解包工具 |
 | --- | --- | --- |
-| Apple Silicon，macOS 15 或更新版本 | `taffish-0.13.1-darwin-arm64.tar.xz` | 系统 `/usr/bin/tar` |
-| x86-64 Linux，glibc 2.17+，另核对内核能力 | `taffish-0.13.1-linux-amd64.tar.gz` | `tar` 和 `gzip` |
+| Apple Silicon，macOS 15 或更新版本 | `taffish-0.13.2-darwin-arm64.tar.xz` | 系统 `/usr/bin/tar` |
+| x86-64 Linux，glibc 2.17+，另核对内核能力 | `taffish-0.13.2-linux-amd64.tar.gz` | `tar` 和 `gzip` |
 
 macOS 包不再需要 Homebrew 或 `zstd`。但从 0.11.0 升级时，请保留旧 `zstd` 直到
 升级完成：若没有旧收据，安装器可能需要运行旧命令来核实身份。Mac 上浏览器下载的包即使验签通过也可能被系统拦截。离线部署可在可信联网主机用 `curl` 下载，再传入目标机。
 
-通过可信渠道取得匹配的 0.13.1 安装器和完整平台包。把 `install-taffish.sh`、平台包、
-`ARCHIVE-SHA256SUMS`、`ARCHIVE-SHA256SUMS.asc` 和 `TAFFISH-RELEASE-KEY.asc`
-放在同一目录。确认 `gpg` 和 `gpgv` 可用后，在该目录运行：
+**在联网机上只下载，不执行。** 在空目录中保存安装脚本。例如：
 
 ```sh
-sh install-taffish.sh --local --version 0.13.1 --user --verify gpg
+curl -fsSL https://raw.githubusercontent.com/taffish/taffish/v0.13.2/install/install-taffish.sh -o install-taffish.sh
 ```
 
-`--local` 从本地选择匹配的平台包，不下载载荷，也跳过安装后的索引更新。
-`--verify gpg` 要求归档清单和程序清单的签名均有效，并分别在解包和安装程序前核对摘要；
-它不认证安装脚本本身。安装后核对 `PATH`，需要获取 Hub 索引时再主动运行 `taf update --user`。
+也可下载[同版 Gitee 脚本](https://gitee.com/taffish-org/taffish/raw/v0.13.2/install/install-taffish.gitee.sh)，同样保存为 `install-taffish.sh`。独立核对脚本来源，包签名不覆盖脚本。从[同一标签的包目录](https://github.com/taffish/taffish/tree/v0.13.2/target/packages-0.13.2)取得目标平台整包、`ARCHIVE-SHA256SUMS`、`ARCHIVE-SHA256SUMS.asc` 和 `TAFFISH-RELEASE-KEY.asc`，与脚本一起传到目标机的同一目录。
 
-若要先查看许可文本，在上面的安装命令末尾加 `--show-runtime-license`。安装器会校验文件并显示条款，随后退出，不安装程序。旧 Linux 包可能需要显式确认，详见[管理员说明](system-administration.cn.md#本地安装与运行时条款)。
+**在目标机上安装。** 先确认 `gpg` 和 `gpgv` 可用。Linux 上请先在下方命令末尾加 `--show-runtime-license`，验签并[查看运行时条款](system-administration.cn.md#本地安装与运行时条款)后退出。确认接受后，再运行原命令：
+
+```sh
+sh install-taffish.sh --local --version 0.13.2 --user --verify gpg
+```
+
+`--local` 使用本地整包，跳过安装后的索引更新。`--verify gpg` 要求归档和程序清单的签名均有效，并分别在解包和安装程序前核对摘要。
 
 Gitee 在线安装器自动按顺序合并 macOS 分片，再校验整包。缺片即停止，不切换到 GitHub。GitHub 和 Linux 使用整包。`--local` 不能直接读取 `.parts`，请先按清单校验分片并依序合并。若整包已改名，在 `--local` 后加 `--archive /path/to/file`，校验文件仍与包相邻。
 
-安装完成后回到[设置命令路径](#设置命令路径)。
+安装后[设置命令路径](#设置命令路径)，[核对三个命令](troubleshooting.cn.md#path)，再运行 `taf doctor --user`。Linux 另查[运行时要求](troubleshooting.cn.md#linux-runtime)。没有本地索引时，等联网后执行 `taf update --user` 再搜索。离线运行容器 App 还要提前备好 App、依赖和镜像。
 
 ## 选择用户级或系统级 Scope
 
@@ -302,7 +304,7 @@ taf install --dry-run gget 0.30.8-r1
 
 `taf info` 和普通索引安装 `taf install` 支持只写上游版本。按原文精确匹配，预发布版也可指定，修订号按数字比较（`r10` 高于 `r2`）。没有匹配就报错。本地查询、修复、卸载、依赖和 MCP 需指定完整版本。各入口的[选版规则](index-json-spec.cn.md#select-release)有具体示例。
 
-**保存脚本要用的版本。** 在 0.13.1 中，精简查询同时给出选择结果和下次可传入的参数。
+**保存脚本要用的版本。** 在 0.13.2 中，精简查询同时给出选择结果和下次可传入的参数。
 
 ```sh
 taf info gget 0.30.8 --compact --json
@@ -381,12 +383,15 @@ taf-<name>-v<version>-r<N>   精确版本命令
 
 ## 升级与回退
 
-**从 0.13.0 升到 0.13.1** 时，请使用目标版本的安装器。原版 0.13.0 安装器仅识别 0.13.0 包内的 Skill。新版默认保留已有配置，标准个人安装会按需补齐 `PATH`。自行管理启动文件时加 `--no-modify-path`。升级核心不会升级已有的 App，请[单独维护 App](#维护已安装-app)。
+**从 0.13.1 升级。** 一起升级 `taf`、`taffish` 和 `taffish-mcp`。在 Linux 上使用旧版 `taf build` 前，先备份包含非 ASCII 文本的 Flow `taffish.toml`。若已截断，请[从可靠副本恢复](troubleshooting.cn.md#flow-manifest)，升级本身不会修复文件。
+
+**从 0.13.0 升级。** 请用目标版安装器，原版脚本只能识别 0.13.0 包中的 Skill。标准个人安装默认保留配置、按需补齐 `PATH`；自行管理启动文件时加 `--no-modify-path`。升级核心不升级 App，请[单独维护 App](#维护已安装-app)。
 
 1. 升级或回退前，先停止对每份共用历史文件的所有写入。`taf history --path` 只显示默认文件，另查各封装的 `TAF_HISTORY_FILE`。备份历史文件，检查在原路径后追加 `.lock` 得到的锁文件（如 `history.jsonl.lock`）。名称含方括号或反斜杠时，如有转义副本也要保留。超时不要直接删锁。
 2. 若 0.12.0 个人数据目录的 `bin` 链接指向目录外，在数据目录内新建独立目录，避开受管子目录。只复制 `<home>/apps/<package>/<version-id>/install.json` 列出的版本启动器和默认启动器中的普通文件，保留执行权限。改指新目录后，通过链接测试两类命令，再决定如何处理原件。
 3. 使用目标版本的[安装器](#install)，沿用原范围和路径。加 `--dry-run` 预览，确认后去掉该选项执行。离线升级用 `--local --verify gpg`。核对三个命令的路径、版本和[收据摘要](troubleshooting.cn.md#receipt)。
-4. 用 0.13.1 安装器升级时，如需更新副本但不创建新链接，每次加 `--skill-links none`。该选项会取消先前的禁用选择。要沿用已记住的 `--no-skill`，省略所有 Skill 选项。两种情况都保留已有链接。刷新[随包 Skill](agent-skill.cn.md)，重连各 MCP 客户端，核实实际加载的副本和模式。回退到 0.13 之前的版本时不要给旧安装器传 Skill 选项；既有链接仍可能启动旧服务。
+4. 用 0.13.2 安装器升级时，如需更新副本但不创建新链接，每次加 `--skill-links none`。该选项会取消先前的禁用选择。要沿用已记住的 `--no-skill`，省略所有 Skill 选项。两种情况都保留已有链接。刷新[随包 Skill](agent-skill.cn.md)，重连各 MCP 客户端，核实实际加载的副本和模式。回退到 0.13 之前的版本时不要给旧安装器传 Skill 选项；既有链接仍可能启动旧服务。
+5. 升到 0.13.2 后，[标准启动器通常无需重建](troubleshooting.cn.md#old-output)。检查 `TAFFISH` 指向的编译器，未设置时用 `command -v taffish` 核对。**已导出的 Shell 脚本应从原 `.taf` 重新生成**，才能采用新的[镜像拉取行为](container-apps.cn.md#image-pulls)。使用 `taf run -b` 的 Flow 还要核对[子步骤后端](container-apps.cn.md#backend-selection)。
 
 ## 维护已安装 app
 
@@ -496,7 +501,7 @@ TAFFISH_CONTAINER_BACKEND=podman taf-augustus-v3.5.0-r1 --compile --help
 
 这个环境变量不会覆盖显式的 `<docker:...>`、`<podman:...>` 或
 `<apptainer:...>` 标签。本地项目运行时，`taf run --backend ...` 的优先级
-高于这个环境变量。
+高于这个环境变量。从 0.13.2 起，显式请求沿自动编译的内联调用逐层传递，即使父级没有容器。若某步骤必须使用其他后端，在它的标签中写明具体后端。
 
 TAFFISH `0.9.0` 还支持 backend-specific container runtime arguments。app
 自身运行需求应使用结构化 `.taf` 标签参数，例如某个 app 本身需要 GPU：

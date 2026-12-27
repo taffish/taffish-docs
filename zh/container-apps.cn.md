@@ -16,14 +16,14 @@
 - [`taffish.toml`](#taffishtoml)
 - [`src/main.taf`](#srcmaintaf)
 - [Smoke 元数据](#smoke-元数据)
-- [运行时挂载与工作目录](#运行时挂载与工作目录)
+- [运行时挂载与工作目录](#运行时挂载与工作目录) · [镜像拉取](#image-pulls)
 - [Dockerfile 建议](#dockerfile-建议)
 - [多阶段构建](#多阶段构建)
 - [APT 安装建议](#apt-安装建议)
 - [运行路径与环境变量](#运行路径与环境变量)
 - [GitHub Actions](#github-actions)
 - [GHCR 可见性](#ghcr-可见性)
-- [本地测试](#本地测试)
+- [本地测试](#本地测试) · [选择后端](#backend-selection)
 - [常见问题](#常见问题)
 
 ## 什么时候使用容器
@@ -105,7 +105,7 @@ build_platforms = "linux/amd64,linux/arm64"
 
 ## `src/main.taf`
 
-以下两个例子都用 `::*ARGV*::` 转发选项文本。若首个实际参数是命令名，`<taf-app:...>` 改为执行指定命令，后接其参数。涉及空格或 shell 字符时，先[预览生成的脚本](taf-script-tutorial.cn.md)。
+以下两个例子都用 `::*ARGV*::` 转发选项文本。若首个实际参数是命令名，`<taf-app:...>` 改为执行指定命令，后接其参数。涉及空格或 shell 字符时，先[对照启动器的预览与实际传参](taf-script-tutorial.cn.md#wrapper-calls)。
 
 通用容器 backend：
 
@@ -167,6 +167,8 @@ test = ["python -c 'import vina, rdkit, meeko, gemmi, prody'"]
 - 把当前 workdir 按相同路径 bind mount 进容器；
 - 传入 `HOME`、`USER` 等常见环境变量。
 
+从 0.13.2 起，生成的 Shell 为自动挂载的主目录、工作目录及容器内工作目录加上引号，保留路径中的空格和方括号。这不会替工具参数加引号。手写 Shell 时，`::*WORKDIR*::` 和 `::*LOADDIR*::` 插入原生路径；检查未加引号的用法，避免 `sample[1]` 匹配到 `sample1`。要引用 Shell 当前目录，可用 `"$PWD"`。
+
 以上游 `--help` 为例，简化后的 Podman 命令如下（示意镜像）：
 
 ```sh
@@ -206,6 +208,14 @@ mkdir -p ~/work/taffish-runs/augustus-test
 cd ~/work/taffish-runs/augustus-test
 taf-augustus -- --help
 ```
+
+<a id="image-pulls"></a>
+
+### 镜像拉取
+
+0.13.2 生成的脚本把自动 `pull` 的输出送到标准错误（stderr），不会混入工具的标准输出（stdout）。拉取失败时脚本在 `run` 或 `exec` 前停止，Docker 和 Podman 分支返回 `pull` 的退出码，Apptainer 分支返回 1。
+
+外层 Shell 仍决定管道的退出状态；`2>&1` 会重新合并两路输出。排错时单独运行命令，立即用 `taf_status=$?` 保存退出码，再查看日志。若 Shell 遇错即退出，在 `if` 的失败分支中保存。
 
 ## Dockerfile 建议
 
@@ -319,7 +329,7 @@ ENV TAFFISH_NAME=my-tool
 
 带 Dockerfile 的 app 应在自己的仓库中构建镜像。
 
-在 TAFFISH 0.13.1 中，`taf new my-tool --tool --docker` 生成 app 仓库自己的镜像 workflow。它先核对源码和 manifest，再为声明的 `linux/amd64` 或 `linux/arm64` 分别使用匹配的原生 runner 和独立缓存构建，最后根据核验过的平台结果发布版本化 manifest。手动触发可以补建单个平台。合成发布清单仍须取得同一提交下所有声明平台的镜像。旧 tag 保留当时的 workflow，不能用当前模板推断旧版本使用的 runner。
+在 TAFFISH 0.13.2 中，`taf new my-tool --tool --docker` 生成 app 仓库自己的镜像 workflow。它先核对源码和 manifest，再为声明的 `linux/amd64` 或 `linux/arm64` 分别使用匹配的原生 runner 和独立缓存构建，最后根据核验过的平台结果发布版本化 manifest。手动触发可以补建单个平台。合成发布清单仍须取得同一提交下所有声明平台的镜像。旧 tag 保留当时的 workflow，不能用当前模板推断旧版本使用的 runner。
 
 镜像构建与推送由 app Action 负责。Index 独立检查已发布镜像并执行 required/advisory smoke 策略；创建 tag 本身不能证明这两个阶段已经通过。
 
@@ -370,7 +380,16 @@ taf run --backend podman -- --help
 如果频繁运行 Podman 时出现 `crun: create keyring ... Disk quota exceeded`，见
 [Podman machine 或 crun 报错](troubleshooting.cn.md#podman-machine-或-crun-报错)。
 
-`taf run --backend` 只影响 `<container:...>` / `<taf-app:container:...>` 这种泛化标签。显式标签会固定后端：
+<a id="backend-selection"></a>
+
+### 选择后端
+
+每一步编译时按自己的标签选择后端。检测到后端程序不代表镜像或服务可用。
+
+- 候选含 `container`（如 `<container:...>`、`<docker/container:...>`）：`taf run -b NAME` 或 `--backend NAME` 优先于 `TAFFISH_CONTAINER_BACKEND`。指定的后端不可用就编译失败。都未指定时按标签顺序选择首个可用项，遇到 `container` 时默认依次尝试 Apptainer、Podman、Docker。
+- 只列具体后端（如 `<docker/podman:...>`）：不受上述指定影响，按声明顺序选首个可用项。没有可用候选就编译失败。
+
+从 0.13.2 起，`taf run --backend podman` 把显式请求逐层传给 Flow 自动编译的内联调用，即使父层没有容器。下例仍用 Docker，其他嵌套的 `<container:...>` 步骤用 Podman。子步骤如需例外，在标签中只写具体后端：
 
 ```taf
 <taf-app:docker:ghcr.io/taffish/my-tool:0.1.0-r1>
@@ -398,8 +417,7 @@ TAFFISH_CONTAINER_BACKEND=podman taf-my-tool-v0.1.0-r1 -- --help
 TAFFISH_CONTAINER_BACKEND=podman taf-my-tool-v0.1.0-r1 --compile --help
 ```
 
-这个运行时环境变量不会覆盖显式 backend 标签。本地项目测试时，
-`taf run --backend ...` 的优先级高于它。
+没有显式的 `taf run --backend` 请求时，每次编译读取当时的环境。单独的 `taf compile` 或 MCP 预览不会替后续子编译锁定后端。
 
 如果是和 app 实现无关的单次本地策略，则使用 backend runtime 参数环境变量：
 

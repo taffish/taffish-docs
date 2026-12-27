@@ -2,7 +2,7 @@
 
 [English](../en/agent-skill.en.md) | [中文](agent-skill.cn.md)
 
-**适用于 TAFFISH 0.13.1。** 安装后请在客户端核对实际加载的 Skill 路径。多个副本可以同时存在，各客户端的发现顺序可能不同。使用 0.13.0 请看[对应指南](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/agent-skill.cn.md)。
+**适用于 TAFFISH 0.13.2。** 安装后请在客户端核对实际加载的 Skill 路径。多个副本可以同时存在，各客户端的发现顺序可能不同。旧版：[0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/agent-skill.cn.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/agent-skill.cn.md)。
 
 ## 选哪个入口？
 
@@ -45,6 +45,12 @@ cat "::$1"
 
 检查 Flow 时也可以问“这条管道的第二步实际从哪里读取输入？父流程有没有原样转交带空格的参数？”请助手对照[生成的 Shell 和各步参数](taffish-mcp.cn.md#shell-pages)。用 MCP 运行计划仍需[独立审批](taffish-mcp.cn.md#安全模型)。
 
+## 把终端命令改成预览
+
+> 请核对这个版本的入口，把我的命令改成只读预览。保留程序、子命令和上游的 `--`。标题 `A (B)` 应是一个参数。指出哪里还会经过 Shell 解析，不运行命令。
+
+随包的 `references/apps.md` 和 `references/workflows.md` 说明了如何[迁移包装器调用](taf-script-tutorial.cn.md#wrapper-calls)。标准启动器预览把 `--compile` 放在首位，**`-- --compile` 会进入运行分支**。用 MCP 时，[按类型规划](taffish-mcp.cn.md#app-values)给 `values` 原值；[编译包装器](taffish-mcp.cn.md#wrapper-preview)给 `args` 启动器处理后剩下的字符串。请助手说明核对到哪一层，编译成功不能证明上游收到了完整标题。
+
 ## 找到 Skill
 
 从 0.13.0 起，[平台包](quick-start.cn.md#install)包含 `reproducible-bioinformatics`。安装器在 `<TAFFISH_HOME>/share/skills/` 管理一份副本。标准个人安装会在下面两个目录建立链接。[共享安装](system-administration.cn.md)保留个人目录原状。可用安装器的 `--dry-run` 预览路径。
@@ -73,7 +79,7 @@ readlink ~/.claude/skills/reproducible-bioinformatics
 | `--no-skill` | 跳过部署，同一安装目录记住此选择。已有副本和链接仍可使用。 |
 | `--with-skill` | 重新启用并恢复缺失的链接，默认使用 `all`。显式指定任一 `--skill-links` 模式（含 `none`）也会重新启用部署。 |
 
-从 0.13.0 升级时，请用 [0.13.1 安装器](quick-start.cn.md#migration)更新 Skill，原版 0.13.0 脚本只识别同版包内的 Skill。`taf update` 和 `taf upgrade` 都不会更新它。0.13 之前的包、非标准包、单独下载程序、`--verify none` 或以 root 身份做个人安装时，会跳过部署。此时明确要求部署会失败。即使命令能用，也请查看[安装摘要与收据](troubleshooting.cn.md#receipt)。
+升级时，请用 [0.13.2 安装器](quick-start.cn.md#migration)一并更新三个命令和受管 Skill。原版 0.13.0 脚本只识别同版包内的 Skill。`taf update` 和 `taf upgrade` 都不会更新它。0.13 之前的包、非标准包、单独下载程序、`--verify none` 或以 root 身份做个人安装时，会跳过部署。此时明确要求部署会失败。即使命令能用，也请查看[安装摘要与收据](troubleshooting.cn.md#receipt)。
 
 ## 核实连接
 

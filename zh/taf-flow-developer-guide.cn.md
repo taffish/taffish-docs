@@ -2,7 +2,7 @@
 
 [English](../en/taf-flow-developer-guide.en.md) | [中文](taf-flow-developer-guide.cn.md)
 
-本页介绍如何设计、验证和发布官方 Flow。先用[依赖与步骤练习](flow-dependencies.cn.md#基本写法)核对一个子命令，再设计输入、结果、失败处理和可选参数；交付前逐项复核 [Flow Checklist](taf-flow-curation-checklist.cn.md)。以下示例按 Core 0.13.1 编写。官方 Flow 的报告、目录和测试约定不等于编译器自动检查的规则。
+本页介绍如何设计、验证和发布官方 Flow。先用[依赖与步骤练习](flow-dependencies.cn.md#基本写法)核对一个子命令，再设计输入、结果、失败处理和可选参数；交付前逐项复核 [Flow Checklist](taf-flow-curation-checklist.cn.md)。以下示例按 Core 0.13.2 编写。官方 Flow 的报告、目录和测试约定不等于编译器自动检查的规则。
 
 ## 1. Flow 是什么
 
@@ -276,7 +276,7 @@ taf-fastp = "1.4.0-r1"
 [[taf: taf-multiqc-v1.35-r2 multiqc --version]]
 ```
 
-`taf check` 会核对调用和声明，不会改写清单。确认主文件的实际调用后，先保存原清单，再用 `taf build` 同步，复查差异并再次运行 `taf check`。即使命令已是最新，构建也可能移除过时依赖及节内注释。多版本和含 `-v` 的示例见[依赖声明](flow-dependencies.cn.md#依赖声明)。 开发时若[混用固定版本和默认命令](flow-dependencies.cn.md#mixed-calls)，发布前还要逐处固定调用版本。
+`taf check` 核对调用和声明，不改写清单。确认主文件后保存原清单，用 `taf build` [同步依赖](flow-dependencies.cn.md#依赖同步)，复查差异，再运行 `taf check`。依赖一致时保留原文件，变化时可能移除过时条目及节内注释。多版本和含 `-v` 的示例见[依赖声明](flow-dependencies.cn.md#依赖声明)。开发时若[混用固定版本和默认命令](flow-dependencies.cn.md#mixed-calls)，发布前还要逐处固定调用版本。
 
 更重要的是，`[[taf: ...]]` 应写在实际执行位置，而不是集中放在文件开头做“声明”。实现 flow 时可以先像写普通 shell 一样写出控制流：
 
@@ -290,6 +290,8 @@ samtools flagstat "$bam" > "$flagstat"
 export bam
 [[taf: taf-samtools-v1.23.1-r1 samtools flagstat '"$bam"' ]] > "$flagstat"
 ```
+
+上例的子启动器拼接 Shell 文本，`'"$bam"'` 让子脚本在执行时读取导出的路径。内联调用会自动补入 `--compile`，不加直接运行启动器时的 `--`。对照[终端、Flow 与 MCP](taf-script-tutorial.cn.md#wrapper-calls)核对引号和实参。
 
 不要把所有 `[[taf: ...]]` 放入 `if false`、dummy block 或单独“依赖声明区”，再通过
 `taffish_step_*`、`*_STEP`、`TAF_CMD` 或裸 `taf-xxx-v...` wrapper 间接执行。这样的源码
@@ -372,6 +374,8 @@ RUN
 <taffish>
 [[taf: taf-rnaseq-index-flow-v0.2.0-r1 --genome ::genome:: --annotation ::annotation:: --outdir ::outdir:: @agat-convert-step: ::(@:)index-agat-convert-step:: @: @gffread-gtf-step: ::(@:)index-gffread-gtf-step:: @: ]]
 ```
+
+实传参数块逐项编码，不要给整块再加引号。父子 Flow 都用参数块时，带空格的值和空串可以逐层传递；一旦后续步骤改用 `::*ARGV*::` 或命令模式拼接文本，就要重新核对最终工具收到的参数。
 
 这里父级槽位 `index-agat-convert-step` 会被传给子流程的 `agat-convert-step`。父级命名
 应带上父流程步骤或 subflow 前缀，避免不同 subflow 内部同名 tool step 混在一起。只有
@@ -485,6 +489,8 @@ flow 应该早失败、清楚失败。
 - 依赖命令失败时，指出步骤名和日志路径。
 - 关键输出文件为空或不存在时，标记为失败。
 
+要保留步骤退出码，在 `if` 的失败分支中先保存 `taf_status=$?`，再读日志。不要用 `tail` 或管道末端的成功状态代替步骤结果。核对产物确由本次运行生成。
+
 不推荐：
 
 - 忽略失败继续生成看似正常的报告。
@@ -536,10 +542,7 @@ fixture 应该尽量小，目标是验证封装、依赖、路径和最小功能
 export TAFFISH_CONTAINER_BACKEND="${TAFFISH_CONTAINER_BACKEND:-podman}"
 ```
 
-这样可以兼容两种情况：
-
-- 维护者没有设置 backend 时，flow smoke 默认走 Podman。
-- 用户或 CI 已经设置 `TAFFISH_CONTAINER_BACKEND` 时，smoke 尊重外部设置。
+这是 smoke 脚本的默认值，不是 Core 的默认顺序。用户或 CI 已有设置时沿用原值。从 0.13.2 起，`taf run -b podman` 的显式请求优先于环境变量，会穿过无容器的父 Flow 传给每层自动内联调用。含 `container` 的标签服从该请求，具体标签如 `<docker:...>` 仍选 Docker。按[后端选择规则](container-apps.cn.md#backend-selection)逐步核对本地镜像。
 
 官方 Hub 的 tool app 构建和生成测试可以继续使用 Docker；但 flow app 通常是在已有 taf-tool 和本地镜像基础上做组合验证，不应该在 smoke 中主动 `docker pull`、`podman pull` 或重新下载依赖镜像。依赖镜像缺失时，应清楚报错，提示用户先准备依赖 app 镜像或显式切换 backend，而不是静默下载。
 

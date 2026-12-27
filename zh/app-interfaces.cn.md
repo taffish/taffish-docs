@@ -2,7 +2,7 @@
 
 [English](../en/app-interfaces.en.md) | [中文](app-interfaces.cn.md)
 
-想查一条命令，先选**实际使用的完整版本**。在 [Hub](https://taffish.github.io/zh/) 看公开用法；在本机用 `taf which` 核对安装。本文的参数资料命令适用于 TAFFISH 0.13.1。先看[快速开始](quick-start.cn.md#install)。使用 0.13.0 请看[对应指南](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/app-interfaces.cn.md)。
+想查一条命令，先选**实际使用的完整版本**。在 [Hub](https://taffish.github.io/zh/) 看公开用法；在本机用 `taf which` 核对安装。本文的参数资料命令适用于 TAFFISH 0.13.2。先看[快速开始](quick-start.cn.md#install)。旧版：[0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/app-interfaces.cn.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/app-interfaces.cn.md)。
 
 ## 从一个参数查到一条命令
 
@@ -10,6 +10,14 @@
 2. 先看入口、输入、适用条件，再看示例、输出和可能改写的文件。入口决定运行哪个命令；同一入口有多种用法。示例值是参考，不是默认值。
 3. 在生成器试填，检查开关、必填项、互斥条件和引用方式。换成自己的路径，核对标准输入、重定向和现有输出文件。额外组合或手工改写后，原用法的结果说明未必适用。网页草稿不会访问本地文件，也不代表已经运行过。
 4. 复制前对照本机 `taf which scanpy 1.13.1-r1 --json`。遇到不同版本或描述摘要时，先确定要复现的是哪一份。复现记录可从[该版导读](https://taffish.github.io/ai/scanpy/1.13.1-r1/reproduce.md)开始。
+
+例如，要查看可用的数据集，确认已安装上面这版后，可先预览包装器：
+
+```sh
+taf-scanpy-v1.13.1-r1 --compile scanpy-prepare-datasets --list-datasets
+```
+
+`--compile` 紧跟启动器名。不要在它前面加 `--`，否则会进入运行分支。检查生成的 Shell 是否保留了程序名和选项。要核对参数组合，可用 [MCP 按类型规划](taffish-mcp.cn.md#app-values)。这里的 `listDatasets` 传布尔值 `true`。预览不会运行工具；移到 Flow 或 MCP 时另查[包装器参数](taf-script-tutorial.cn.md#wrapper-calls)。
 
 ## 三个版本号，各管一件事
 
@@ -33,7 +41,7 @@ taf info gget 0.30.8 --compact --json
 
 若已收录的对应修订只有 r1 和 r2，`version_id` 会是 `0.30.8-r2`，即使推荐的 `latest` 已是 `0.30.9-r1`。这个选择无法证明旧分析当时使用了 r2。若原始记录还保留了带版本的命令，请以那条命令为准。
 
-把原始 `version_id` 记入复现记录。用[精简查询](index-json-spec.cn.md#compact-query)返回的 `selector` 再查该版，也可将它传给 MCP 的 `version`。本例中，`selector` 是 `0.30.8-r2`。**省略 `--compact` 才能看到完整的[索引绑定](index-json-spec.cn.md#interface-source)。**
+把原始 `version_id` 记入复现记录。从 0.13.1 起，用[精简查询](index-json-spec.cn.md#compact-query)返回的 `selector` 再查该版，也可将它传给 MCP 的 `version`。本例中是 `0.30.8-r2`。若原始 ID 是 `v1.2.3-r1`，选择器是 `vv1.2.3-r1`，因为开头的一个小写 `v` 会被当作标签前缀。**省略 `--compact` 才能看到完整的[索引绑定](index-json-spec.cn.md#interface-source)。**
 
 ```sh
 taf info gget 0.30.8-r2 --json
@@ -72,7 +80,7 @@ taf upgrade --interfaces agat 1.7.0-r1
 - 若已安装 FastQC 0.12.1-r1，且索引明确记录 `"interface": null`，单版预演 `taf upgrade --interfaces fastqc 0.12.1-r1` 会报告 `missing`，退出码为 1。批量预演会跳过该项。软件仍可使用。
 - 若索引已保存但清单暂时不可达，命令会发出警告。完整的索引绑定仍可用于按需核验这份 ZIP。清单摘要不符或条目冲突会阻止采用相应资料。核对来源后重新运行 `taf update`。
 - 资料缺失或核验失败时，已成功的 App 安装及已核实的现用资料保留。更新会拒绝降低修订号或用同一修订号替换成不同正文。
-- 在 0.13.0 上遇到含小数的有效描述（如部分 BEDTools 或 BEDOPS 版本）被误报异常时，先在 0.13.1 中重新运行 `taf which` 和 `taf doctor` 核对，再判断是否需要修复。
+- 在 0.13.0 上遇到含小数的有效描述（如部分 BEDTools 或 BEDOPS 版本）被误报异常时，先用 0.13.1 或更新版本重新运行 `taf which` 和 `taf doctor` 核对，再判断是否需要修复。
 - `taf which` 报告安装记录异常时，检查安装收据。遇到 `inspection-failed`，先检查安装范围、路径和读取权限，再重试。检查完成后才能判断该范围是否装有这一版。
 - 报告错误时附完整版本、入口、修订、摘要、可公开的最小示例、预期与观察差异。可从 [Hub 的反馈入口](https://github.com/taffish/taffish.github.io/issues)说明是网页展示还是原文问题。移除私有路径、凭据和数据。
 

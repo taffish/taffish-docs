@@ -37,9 +37,11 @@ Blocker：
 
 - [ ] 所有核心生信命令都来自显式 taf 依赖。
 - [ ] `[dependencies]` 使用不带引号的命令基础名和带双引号的完整版本；数组列出的每个版本都需要，含 `-v` 的版本只有一个匹配声明。
-- [ ] 已核对 `[package].main` 的实际调用。`taf build` 后复查 `taffish.toml` 差异和删除项，再运行 `taf check`；没有把缓存命中视为清单未变。 对[混合调用](flow-dependencies.cn.md#mixed-calls)，即使清单中已有精确版本，也查明源码是否仍调用无版本启动器。
+- [ ] 已核对 `[package].main` 的实际调用。`taf build` 后按[依赖规则](taffish-toml-spec.cn.md#dependencies)复查 `taffish.toml`：从 0.13.2 起，命令和版本一致时原文件应保持不变；有变化时核对删除项和注释。重跑 `taf check`。对[混合调用](flow-dependencies.cn.md#mixed-calls)，即使清单中已有精确版本，也查明源码是否仍调用无版本启动器。
 - [ ] 主文件（默认 `src/main.taf`）中的 `[[taf: ...]]` 调用和 `taffish.toml` 依赖一致。
 - [ ] 逐步核对管道和重定向的顺序，确认输入来源、可能截断的文件和日志去向。遇到 [MCP 步骤摘要](flow-dependencies.cn.md#通过-mcp-查看步骤) 中的 `shell=partial` 或 `streams=null` 时，已回查编译生成的 shell 和实际结果。
+- [ ] 对含容器的嵌套 Flow，按[本地运行规则](app-developer-guide.cn.md#本地检查与运行)核对 `taf run --backend` 下各层实际使用的后端，区分含 `container` 和只列具体后端的标签。
+- [ ] 用含空格的可信路径核对最终接收端的参数个数、顺序和原值。若子步骤使用 `::*ARGV*::` 或命令模式，已另查[包装器调用](taf-script-tutorial.cn.md#wrapper-calls)，未把父层参数块当作全程逐项转发的保证。
 - [ ] `[[taf: ...]]` 写在真实执行该工具的 call site，而不是集中放在开头的
       `if false` / dummy block 中，再通过 `taffish_step_*`、`*_STEP`、
       `TAF_CMD` 或裸 `taf-xxx-v...` wrapper 间接运行。

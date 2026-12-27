@@ -2,7 +2,7 @@
 
 [English](mcp-clients.en.md) | [中文](../zh/mcp-clients.cn.md)
 
-Use this page to register a local **read-only** TAFFISH 0.13.1 connection. For help without registration, see the [bundled Skill](agent-skill.en.md). For management or reviewed execution, see [MCP modes](taffish-mcp.en.md). For 0.13.0, see the [previous guide](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/mcp-clients.en.md).
+Use this page to register a local **read-only** TAFFISH 0.13.2 connection. For help without registration, see the [bundled Skill](agent-skill.en.md). For management or reviewed execution, see [MCP modes](taffish-mcp.en.md). Previous guides: [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/en/mcp-clients.en.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/mcp-clients.en.md).
 
 ## Table Of Contents
 
@@ -80,6 +80,8 @@ In **MCP Servers**, open the extension's settings JSON, merge the [same example]
 
 ## Verification
 
+When [upgrading or rolling back](quick-start.en.md#migration), replace all three commands together and restart the server for each connection. Compare `taffish_mcp`, `taf` and `taffish` from `taffish_get_version` with the three terminal results. The server reports its built-in versions.
+
 1. Reconnect and select `taffish_read`. Call `taffish_get_version` with `{"includeIdentity":true}`. For a system installation add `"scope":"system"` to select its receipt. Check `connection.workspace`, `connection.user_home` and `connection.system_home`. Each App lookup defaults to `user`, even on a system service.
 2. Check `identity.executable`. Compare `identity.startup_sha256` and `identity.disk_sha256` with `identity.receipt_mcp_sha256` when available. A `null` field means unknown. If `startup_file_unchanged` or `same_bytes` is false, restart the service and [check the installation receipt](troubleshooting.en.md#receipt).
 3. Require `mode=readonly`, `management_enabled=false` and `execution_enabled=false`. Check `tools/list` for `taffish_plan_install`. Both `taffish_install_app` and `taffish_start_approved_run` should be absent. Stop if the mode is missing or the tools disagree.
@@ -94,6 +96,8 @@ In **MCP Servers**, open the extension's settings JSON, merge the [same example]
 Ask the assistant to call `taffish_get_help` with `topic=arguments`. With one-based numbering, look for `::$1::`. This verifies access to local help through the client without installing any Apps. If your build lacks a named section, [page through the topic](taffish-mcp.en.md#resources).
 
 For App questions, inspect the tool definitions on this connection first. When `compact` is available, try a [task-based search](taffish-mcp.en.md#find-apps). Omit unsupported fields on older servers.
+
+**Client integration:** The `args` above are server startup arguments only. Read the outer `status` and `executionEligible` by key in the complete [App plan](taffish-mcp.en.md#app-values). For [wrapper compilation](taffish-mcp.en.md#wrapper-preview) results, count the elements of `structuredContent.args` from 0.13.2 onward: `[]` replaces the old `false`, while `[""]` still has one element. If the field is missing, check for a tool error first.
 
 ## Troubleshooting
 

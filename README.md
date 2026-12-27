@@ -6,7 +6,7 @@ Use versioned bioinformatics tools and lightweight workflows in your existing sc
 
 For a **system-wide install**, an administrator can follow the [Core installation instructions](https://github.com/taffish/taffish/blob/main/README.md#standard-install) or the [system administrator guide](en/system-administration.en.md#install-taffish-system-wide). The core is available to everyone on the machine, but `taf` still manages your personal Apps by default. Specify `--system` to manage shared Apps.
 
-These guides cover **TAFFISH 0.13.1**. Check your installation with `taf --version`. [Upgrade or roll back](en/quick-start.en.md#migration) · [Core releases](https://github.com/taffish/taffish/releases) · Previous guides [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0) / [0.11.0](https://github.com/taffish/taffish-docs/tree/v0.11.0)
+These guides cover **TAFFISH 0.13.2**. Check your installation with `taf --version`. [Upgrade or roll back](en/quick-start.en.md#migration) · [Core releases](https://github.com/taffish/taffish/releases) · Previous guides [0.13.1](https://github.com/taffish/taffish-docs/tree/v0.13.1) / [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0) / [0.11.0](https://github.com/taffish/taffish-docs/tree/v0.11.0)
 
 <a id="table-of-contents"></a>
 
@@ -16,7 +16,7 @@ These guides cover **TAFFISH 0.13.1**. Check your installation with `taf --versi
 | --- | --- | --- |
 | Run your first tool | [Quick Start](en/quick-start.en.md) | [Expected FastQC output](en/quick-start.en.md#first-run) · [Recover from an Index warning](en/troubleshooting.en.md#post-install) |
 | Find, install and reuse an App | [Search by task](en/taffish-hub.en.md#local-search) · [Choose a release](en/index-json-spec.en.md#select-release) | [Look up parameters for that release](en/app-interfaces.en.md) · [Record the exact version](en/index-json-spec.en.md#compact-query) |
-| Write a script or package a tool | [Write your first TAF script](en/taf-script-tutorial.en.md) · [Create an App](en/app-developer-guide.en.md) | [Fix a compiler error](en/taf-script-tutorial.en.md#diagnose) · [Review Flow dependencies](en/flow-dependencies.en.md) |
+| Write a script or package a tool | [Write your first TAF script](en/taf-script-tutorial.en.md) · [Create an App](en/app-developer-guide.en.md) | [Fix a compiler error](en/taf-script-tutorial.en.md#diagnose) · [Check wrapper arguments](en/taf-script-tutorial.en.md#wrapper-calls) · [Review Flow dependencies](en/flow-dependencies.en.md) |
 | Review an analysis with AI | [Use the bundled Skill](en/agent-skill.en.md) · [Connect a local MCP server](en/mcp-clients.en.md) | [Check a draft](en/agent-skill.en.md#check-draft) · [Verify a complete command preview](en/taffish-mcp.en.md#shell-pages) |
 | Deploy and maintain | [Shared servers and HPC](en/system-administration.en.md) · [Security model](en/security-model.en.md) | [Inspect installation receipts](en/troubleshooting.en.md#receipt) · [Troubleshoot by symptom](en/troubleshooting.en.md) |
 
@@ -59,7 +59,7 @@ The [website](https://taffish.github.io/en/) displays the official Index. Run `t
 
 ## Documentation Policy
 
-Switch between `en/` and `zh/` at the top of any page. With Python 3.11 or later, run `python3 -B tests/check_docs.py` from this repository’s root to [check links and example syntax offline](tests/check_docs.py). Add `--bin-dir /path/to/bin` to test local searches, compilation, a temporary installation and read-only MCP examples with all three programs from the same 0.13.1 build.
+Switch between `en/` and `zh/` at the top of any page. With Python 3.11 or later, run `python3 -B tests/check_docs.py` from this repository’s root to [check links and example syntax offline](tests/check_docs.py). Add `--bin-dir /path/to/bin` to test local searches, compilation, a temporary installation and read-only MCP examples with all three programs from the same 0.13.2 build.
 
 ## License
 

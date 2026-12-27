@@ -2,7 +2,7 @@
 
 [English](flow-dependencies.en.md) | [中文](../zh/flow-dependencies.cn.md)
 
-A Flow’s `[[taf: ...]]` call names the command used at a step. Its `[dependencies]` section tells the installer which release to prepare. This guide shows how to check both with TAFFISH 0.13.1. For output, reporting and release conventions, see the [Flow developer guide](taf-flow-developer-guide.en.md).
+A Flow’s `[[taf: ...]]` call names the command used at a step. Its `[dependencies]` section tells the installer which release to prepare. This guide shows how to check both with TAFFISH 0.13.2. For output, reporting and release conventions, see the [Flow developer guide](taf-flow-developer-guide.en.md). For nested steps see [backend precedence](container-apps.en.md#backend-selection).
 
 ## Table Of Contents
 
@@ -71,6 +71,8 @@ taffish src/main.taf @count: --quiet @:
 ```
 
 Compare the output. Look for `taf-contract-demo-v0.1.0-r1 --compile --count 3` in the first compilation. The second adds `--quiet` after `3`. The parent supplies the fixed count. The optional block adds words only when provided. This exercise does not check the child’s availability or the precedence of a second `--count`. It does not qualify the project for publication.
+
+Try `taffish src/main.taf @count: 'sample A' '' @:`. The child compilation line should include `--count 3 'sample A' ''`. The last two arguments contain a space and an empty string, respectively. Whether they reach the final tool intact depends on [how the child forwards them](taf-script-tutorial.en.md#wrapper-calls).
 
 ## `[[taf: ...]]`
 
@@ -143,11 +145,8 @@ flow source should show which taf app, which version, and which arguments are
 used for a step. That information should not appear only in documentation,
 `commands.sh`, or an indirect variable.
 
-When arguments come from runtime shell variables, preserve runtime expansion.
-In the examples above, `'"$bam"'` keeps `"$bam"` in the generated shell script
-instead of expanding it while TAFFISH compiles the step. Export those variables
-before the call, because dependency invocations may be materialized as separate
-step shells. Inside `while read ... < file` loops, add `</dev/null` to taf calls
+When the generated Flow runs, each block compiles inline calls before executing its body. The child wrappers above join arguments into shell text. Writing `'"$bam"'` leaves `"$bam"` for the child script to expand at runtime. Writing just `"$bam"` would read the variable before the loop supplies the path. Export the variables before running the step.
+Inside `while read ... < file` loops, add `</dev/null` to taf calls
 so a tool or container entrypoint cannot consume the loop input.
 
 For variable-length argument lists, prefer a small number of explicit branches
@@ -280,14 +279,14 @@ During development you may want to compare one release with the current default.
 [[taf: taf-fastqc fastqc --version]]
 ```
 
-Here `fastqc --version` goes to the tool. The Flow compiler already inserts `--compile` after each launcher. An extra `--` here would reach FastQC. Declare both choices explicitly in `taffish.toml`.
+Here `fastqc --version` goes to the tool. Inline calls add `--compile` automatically. Do not add the launcher’s `--` or it will become an argument to the child script. Declare both choices explicitly in `taffish.toml`.
 
 ```toml
 [dependencies]
 taf-fastqc = ["0.12.1-r1", "latest"]
 ```
 
-With 0.13.1, build twice and check that the dependency list still contains both entries, even if you reverse the call order. Both commands may resolve to the same release. The manifest guides installation. The generated shell still calls the names in your source. To reproduce a specific release, use its full launcher name at every call site and check which executable your `PATH` selects.
+Since 0.13.1, mixed calls can preserve an explicitly declared `latest`. Build twice and check that the dependency list still contains both entries, even if you reverse the call order. Both commands may resolve to the same release. The manifest guides installation. The generated shell still calls the names in your source. To reproduce a specific release, use its full launcher name at every call site and check which executable your `PATH` selects.
 
 ## Dependency Sync
 
@@ -300,7 +299,12 @@ taf build
 taf check
 ```
 
-The Flow command build synchronizes `[dependencies]` before checking the build cache. Even an `up_to_date` result can mean stale entries and comments were removed. Review the manifest diff, especially for multiple versions of the same command. A manual declaration without a recognized call in the main file can disappear. Do not use a dummy call to retain it.
+A Flow launcher build synchronizes `[dependencies]` before checking the build cache. Starting with 0.13.2:
+
+- If the dependency commands and corresponding versions match, `taf build` leaves the file and its comments untouched.
+- If they differ, the build regenerates the section, writes a temporary UTF-8 file in the same directory, preserves permissions and atomically replaces `taffish.toml`. Review the diff even if the launcher reports `up_to_date`. Stale entries and comments in that section may be gone.
+
+A manual declaration without a recognized call in the main file can disappear. Do not use a dummy call to retain it. Older Linux/LispWorks builds could truncate files when rewriting non-ASCII text. Back up the manifest before rebuilding with an older version and restore a damaged file from a known good copy.
 
 ## Install Behavior
 

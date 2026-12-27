@@ -4,7 +4,7 @@
 
 `taffish.toml` 是 TAFFISH app 的核心元数据文件。`taf check`、`taf build`、`taf publish`、`taffish-index` 和 TAFFISH Hub 都依赖它理解一个 app。
 
-本文对应 TAFFISH 0.13.1。工具与 Flow 分别用 `taf new my-tool --tool`、`taf new my-flow --flow` 起步。请区分项目检查、发布要求和 Hub 建议。未列出的字段可能被忽略。[0.13.0 版规范](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/taffish-toml-spec.cn.md)
+本文对应 TAFFISH 0.13.2。工具与 Flow 分别用 `taf new my-tool --tool`、`taf new my-flow --flow` 起步。请区分项目检查、发布要求和 Hub 建议。未列出的字段可能被忽略。旧版规范：[0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/taffish-toml-spec.cn.md) · [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/taffish-toml-spec.cn.md)
 
 本文是字段级事实来源。实际开发流程见 [TAFFISH app 开发者指南](app-developer-guide.cn.md)，
 容器实践见 [容器化 app 最佳实践](container-apps.cn.md)，官方 Hub app 精修见
@@ -156,6 +156,8 @@ command_mode = true
 - `taf-my-tool -- --help`：保留默认主体，转发选项。
 - `taf-my-tool -- sample.fa`：`--` 只结束 wrapper 选项解析，仍会尝试执行 `sample.fa`。要传位置参数用 `taf-my-tool my-tool sample.fa`。
 
+上面是直接执行的写法。编译预览和 Flow 内联调用不加启动器用的 `--`；详见[包装器调用](taf-script-tutorial.cn.md#wrapper-calls)。
+
 ## `[container]`
 
 可选。用于容器化 app。
@@ -270,7 +272,9 @@ taf-align = ["1.0.0-r1", "1.1.0-r1"]
 - `taf-demo-vv0.1.0-r1` 对应 `taf-demo = "v0.1.0-r1"`，保留版本自身的 `v`。
 - 如果版本含 `-v`，提前声明 `taf-demo = "1-v2-r1"` 以确定 `taf-demo-v1-v2-r1` 的拆分。若还声明 `taf-demo-v1 = "2-r1"`，`taf check` 和 `taf build` 都会因歧义失败，保留清单原文。
 
-构建 Flow 命令时，`taf build` 在检查缓存前根据 `[[taf:...]]` 同步 `[dependencies]`。即使命中缓存也可能改写本节，移除过期项和节内注释。若检查报未声明的依赖，先核对调用，再构建命令、检查差异并重跑 `taf check`。
+构建 Flow 命令时，`taf build` 在检查缓存前根据主文件的 `[[taf:...]]` 调用同步 `[dependencies]`。从 0.13.2 起，命令和对应版本都一致时，`taffish.toml` 原样保留。若有变化，构建器重新生成这一节，可能移除过期项和节内注释。它先在同目录写好 UTF-8 文件，保留原权限位，再原子替换原文件。
+
+若检查报未声明的依赖，先核对调用，再构建命令、检查差异并重跑 `taf check`。旧版 Linux/LispWorks 构建可能截断含非 ASCII 文本的清单，见[旧版清单恢复](troubleshooting.cn.md#flow-manifest)。
 
 ## `[platform]`
 

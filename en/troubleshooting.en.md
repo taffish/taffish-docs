@@ -2,7 +2,7 @@
 
 [English](troubleshooting.en.md) | [中文](../zh/troubleshooting.cn.md)
 
-**For TAFFISH 0.13.1.** Check the version with `taf --version`. Older guides are available for [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/troubleshooting.en.md) and [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0).
+**For TAFFISH 0.13.2.** Check the version with `taf --version`. Older guides are available for [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/en/troubleshooting.en.md), [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/troubleshooting.en.md) and [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0).
 
 Start with the step that failed. For warnings at the end of installation, read the [post-install summary](#post-install). If a command is missing, check [paths and scope](#path).
 
@@ -10,6 +10,8 @@ Start with the step that failed. For warnings at the end of installation, read t
 
 - [Warnings after installation](#post-install)
 - [`taf` Or An Installed App Command Is Not Found](#taf-or-an-installed-app-command-is-not-found)
+- [Old script behavior or unexpected path expansion after upgrade](#old-output)
+- [Flow `taffish.toml` changed or truncated after a build](#flow-manifest)
 - [A System Install Looks Empty](#a-system-install-looks-empty)
 - [Installer refuses replacement or Skill did not update](#receipt)
 - [Linux reports the version but queries fail](#linux-runtime)
@@ -20,6 +22,7 @@ Start with the step that failed. For warnings at the end of installation, read t
 - [Diagnose Or Repair An Existing Install](#diagnose-or-repair-an-existing-install)
 - [GitHub Authentication Or Publish Fails](#github-authentication-or-publish-fails)
 - [GHCR Image Pull Fails](#ghcr-image-pull-fails)
+- [`taf run` sees no input or output is missing](#run-streams)
 - [Docker Permission Denied](#docker-permission-denied)
 - [Podman Machine Or crun Errors](#podman-machine-or-crun-errors)
 - [Apptainer Missing `mksquashfs`](#apptainer-missing-mksquashfs)
@@ -37,7 +40,7 @@ Start with the step that failed. For warnings at the end of installation, read t
 
 ## Warnings after installation
 
-Check the installer's exit status first. If it is nonzero, stop at the failing step and check the [receipt and Skill](#receipt). If you see `TAFFISH 0.13.1 installed` and exit status 0, read the summary of follow-up steps. Here is an example where only the index refresh needs a retry.
+Check the installer's exit status first. If it is nonzero, stop at the failing step and check the [receipt and Skill](#receipt). If you see `TAFFISH 0.13.2 installed` and exit status 0, read the summary of follow-up steps. Here is an example where only the index refresh needs a retry.
 
 ```text
 post-install: doctor=ok config=skipped update=warning
@@ -89,11 +92,29 @@ If another version still wins, invoke the **intended** `taf` by its full path. F
 "$HOME/.local/bin/taf" doctor --user --json
 ```
 
-In 0.13.1, the `core_command_path` warning identifies core commands that conflict with the receipt. Compare `expected` and `actual` in `evidence.conflicts` and adjust the order in `PATH`. Older receipts may lack `bin_dir`, so check the paths above even if no warning appears. If an App still uses an old compiler, check the `TAFFISH` environment variable too.
+Since 0.13.1, the `core_command_path` warning identifies core commands that conflict with the receipt. Compare `expected` and `actual` in `evidence.conflicts` and adjust the order in `PATH`. Older receipts may lack `bin_dir`, so check the paths above even if no warning appears. If an App still uses an old compiler, check the `TAFFISH` environment variable too.
 
 If you customized `TAFFISH_USER_HOME`, also add its `bin` subdirectory. System
 installs place core and app commands in `/usr/local/bin` by default; check
 `taf doctor --system` when a shared command is missing.
+
+<a id="old-output"></a>
+
+## Old script behavior or unexpected path expansion after upgrade
+
+[Upgrade](quick-start.en.md#migration) `taf`, `taffish` and `taffish-mcp` together and check the [actual paths](#path).
+
+- Standard launchers select a compiler via `TAFFISH` or `PATH` at run time. Keep them if they use the new compiler. If you changed the project source or help, run `taf build` to refresh the snapshot.
+- Shell scripts previously exported with `taf compile` or a launcher’s `--compile` do not update themselves. Regenerate them with the new compiler and original arguments, save separately and compare automatic mounts and pull commands before testing the results.
+- 0.13.2 quotes automatic home and working-directory mounts and the container working directory. In handwritten shell, `::*WORKDIR*::` and `::*LOADDIR*::` expand to native paths. Unquoted `sample[1]` may match `sample1`. Inspect the quotes in the generated shell. Use `"$PWD"` for the shell’s current directory at run time.
+
+<a id="flow-manifest"></a>
+
+## Flow `taffish.toml` changed or truncated after a build
+
+Older Linux/LispWorks builds could truncate a manifest when rewriting non-ASCII text. Back it up before rebuilding with an older version. If damaged, stop building, keep the damaged file for comparison and restore a known good copy. Check for uncommitted edits. Upgrading cannot recover lost content.
+
+With 0.13.2, compare calls in the main file with the [declared dependencies](taffish-toml-spec.en.md#dependencies). `taf build` leaves the file untouched if commands and versions match. Otherwise it atomically replaces the manifest with a UTF-8 file and may remove stale entries and comments in the dependencies section. Inspect the diff and rerun `taf check`.
 
 ## A System Install Looks Empty
 
@@ -151,13 +172,13 @@ fi
 
 ## Linux reports the version but queries fail
 
-The x86-64 Linux package for 0.13.1 includes the Han Lisp 0.5.1 process launcher; no C compiler is needed. In addition to glibc 2.17+, secure random bytes require `getrandom`. Supervised and background processes need `memfd_create` with file sealing, access to `/proc/self/fd` and permission to load the embedded module. Kernel version alone does not establish compatibility.
+The x86-64 Linux package for 0.13.2 includes the Han Lisp 0.5.1 process launcher; no C compiler is needed. In addition to glibc 2.17+, secure random bytes require `getrandom`. Supervised and background processes need `memfd_create` with file sealing, access to `/proc/self/fd` and permission to load the embedded module. Kernel version alone does not establish compatibility.
 
 Try the query or invocation preview under your normal account. For non-ASCII paths, use a UTF-8 locale and check `taf config path --user`. On minimal images, if a BusyBox `mktemp` symlink prevents `taf run` from creating a temporary directory, try standalone GNU Coreutils commands.
 
 ## `taffish` Cannot Find Runtime Libraries On macOS
 
-The Apple Silicon builds for 0.12.0, 0.13.0 and 0.13.1 link only to macOS system libraries and require macOS 15 or later. If you see a missing `libzstd`, use `command -v` to check for an older or locally built program.
+The Apple Silicon builds for 0.12.0 and 0.13.0 through 0.13.2 link only to macOS system libraries and require macOS 15 or later. If you see a missing `libzstd`, use `command -v` to check for an older or locally built program.
 
 The published 0.11.0 Apple Silicon binaries do depend on Homebrew `zstd`.
 Keep it until the upgrade finishes. Without a receipt, the installer may need to run the old commands to identify them. For 0.11.0 only, try:
@@ -222,7 +243,7 @@ taf upgrade --interfaces agat 1.7.0-r1
 
 For system installations, add `--system` throughout. If the index explicitly recommends no description, reinstalling cannot supply one. If a source or digest fails verification, keep the original and check the index source. Repeating an ordinary install does not refresh help. Add `--yes` to the last command only after review. See [App interfaces](app-interfaces.en.md).
 
-If 0.13.0 `taf which` or `taf doctor` could not read a valid description with decimal values, as in some BEDTools and BEDOPS releases, check the same installation with 0.13.1. If the error persists, check the actual source and digest.
+If 0.13.0 `taf which` or `taf doctor` could not read a valid description with decimal values, as in some BEDTools and BEDOPS releases, check the same installation with 0.13.1 or later. If the error persists, check the actual source and digest.
 
 ## `taf install` Cannot Find An App
 
@@ -245,6 +266,8 @@ If a repository was just published, wait for the `taffish-index` automation to
 run, or run the index automation manually if you maintain the index.
 
 Check the default recommendation with `taf info augustus`. If there is none, use `taf list --online --json` and choose a full ID from the package’s `versions`. Upstream versions match exactly, not by range or fuzzy search.
+
+If the full `version_id` itself starts with lowercase `v` (such as `v0.1.0-r1`), use `vv0.1.0-r1` as a separate version argument. The parser removes one tag prefix. For an upstream-only query, keep `v0.1.0`. Run `taf info APP vv0.1.0-r1 --compact --json`, check that `version_id` is `v0.1.0-r1`, then reuse the returned `selector`. The App name alone selects the recommended release.
 
 The following commands perform an installation. The first two require a recommendation; the last two pin the same release. Choose one and add `--dry-run` after `install` to review it first. If `taf list` already shows that release, skip both steps: an ordinary install rejects an existing release even with `--dry-run`.
 
@@ -320,15 +343,28 @@ the repository is missing.
   publish commit summary; the full file becomes the GitHub Release notes. Since
   0.8.1, the first line cannot be the placeholder `TODO` or `TODO: release summary`;
   the word `todo` inside a real summary is accepted.
-- **If publication was interrupted:** Check which commit, tag or Release exists
-  on GitHub. Retry the original command with the same repository,
-  channel, options and `release.md`. Matching steps are skipped. If the commit,
-  tag or Release conflicts, stop; do not overwrite it to force a retry.
+
+<a id="publish-retry"></a>
+
+**Can I change options after `taf publish --yes` fails?** First check commits, tags and Releases in Git and on GitHub. Then check the publish journal in the TAFFISH user home used for this attempt. The second line illustrates `example/my-tool` at tag `v0.1.0-r1`:
+
+```text
+${TAFFISH_USER_HOME:-$HOME/.local/share/taffish}/history/publish/<owner>--<repo>/<tag>.json
+${TAFFISH_USER_HOME:-$HOME/.local/share/taffish}/history/publish/example--my-tool/v0.1.0-r1.json
+```
+
+- **A new publish failed its initial repository check.** In 0.13.2 the transaction starts only after this check passes, before building or changing the local Git repository. A failure event in history is not a transaction. If none was created, correct the options and preview again. For example, add `--create-repo --public` only for a confirmed missing repository you are authorized to create publicly. Review before executing.
+- **An existing journal, including one from 0.13.1.** A failed preflight preserves it. Keep the original repository, channel, build and repository creation options and `release.md` even when `commit` is empty. If you omitted `--create-repo`, restore access or, if authorized, manually create the missing repository and verify visibility and release protections. Preview without `--yes`. After review, resume with the original command; matching steps are skipped.
+- **Another publish is in progress.** In the same TAFFISH user home, a second concurrent `--yes` for the same repository and tag stops with `[publish:conflict]` before reading the journal. Wait for the first command and check its result. Leave the `.json.lock` file in place; it can remain after the lock is released. Dry runs take no lock, write no transaction or publish history and reserve no channel.
+
+Stop on a conflicting commit, tag or Release. Do not delete the journal to change options. A missing or damaged journal does not authorize overwriting remote objects.
 
 ## GHCR Image Pull Fails
 
 The app may install successfully but fail at runtime if its image cannot be
 pulled.
+
+Scripts generated by 0.13.2 send automatic pull output to stderr. A failed pull stops the script before the container’s `run` or `exec`: Docker and Podman preserve the `pull` exit code; Apptainer returns 1. If pull progress appears in data, check for [old scripts](#old-output) and redirections such as `2>&1`. Retry the failing command on its own and check its exit status immediately. An outer pipeline may report only the last command’s status.
 
 Check:
 
@@ -343,6 +379,12 @@ Manual test:
 docker pull ghcr.io/taffish/APP:VERSION-rRELEASE
 podman pull ghcr.io/taffish/APP:VERSION-rRELEASE
 ```
+
+<a id="run-streams"></a>
+
+## `taf run` sees no input or output is missing
+
+Since 0.13.2, `taf run` passes nonterminal stdin, stdout and stderr through byte for byte. Supply input through a pipe or file redirection; terminal input still reads as EOF. Each closed standard stream is connected separately to `/dev/null`. Closed input reads as EOF and closed output is discarded. Check the outer pipeline, redirection order and generated script, especially for `< file` replacing pipe input at the receiver.
 
 ## Docker Permission Denied
 
@@ -569,6 +611,10 @@ taf run -- --help
 Without `--`, options such as `--help`, `--version`, or `--compile` may be
 handled by the TAFFISH wrapper.
 
+Both examples run directly. Preview the first with `taf-my-tool --compile --help`, omitting the launcher’s `--`. Inline calls insert `--compile`; omit the separator there too. Keep any `--` required by the upstream tool. If `taf-my-tool -- sample.fa` tries to execute `sample.fa`, check [command mode](taf-script-tutorial.en.md#wrapper-calls). For this example use `taf-my-tool my-tool sample.fa`.
+
+For split paths or syntax errors at parentheses, inspect the shell text built by `::*ARGV*::` or command mode. Quoting in the calling shell alone may not preserve a value through the next shell. Check the argument count, order and values at the receiver. Passing `sh -n` on the outer script does not validate the Bash body inside a container.
+
 ## `exec`: Executable File Not Found
 
 Do not write this in a simple container wrapper:
@@ -653,8 +699,7 @@ taf build --image --backend podman
 taf run --backend podman -- --help
 ```
 
-If an app source explicitly uses `<taf-app:docker:...>` or
-`<taf-app:podman:...>`, `taf run --backend` does not override that explicit tag.
+`taf run --backend` takes precedence over `TAFFISH_CONTAINER_BACKEND`. Since 0.13.2, the request propagates through automatically compiled `[[taf: ...]]` calls, even below a parent with no container. Tags including `container` (even `<docker/container:...>`) use that selection or fail compilation if unavailable. To override it in a child, name only specific backends, such as `<taf-app:podman:...>`. Handwritten shell calls do not inherit the request; `taf run -- --backend docker` passes the option to the App.
 
 For installed `taf-*` commands or direct `taffish` compilation, `taf run
 --backend` is not involved. Set

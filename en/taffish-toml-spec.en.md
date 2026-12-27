@@ -4,7 +4,7 @@
 
 `taffish.toml` is the core metadata file for a TAFFISH app. `taf check`, `taf build`, `taf publish`, `taffish-index`, and TAFFISH Hub all depend on it to understand an app.
 
-This document targets TAFFISH 0.13.1. Start a tool with `taf new my-tool --tool` or a flow with `taf new my-flow --flow`. Project checks, publishing requirements and Hub recommendations differ. Unlisted fields may be ignored. [0.13.0 specification](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/taffish-toml-spec.en.md)
+This document targets TAFFISH 0.13.2. Start a tool with `taf new my-tool --tool` or a flow with `taf new my-flow --flow`. Project checks, publishing requirements and Hub recommendations differ. Unlisted fields may be ignored. Older specifications: [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/en/taffish-toml-spec.en.md) · [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/taffish-toml-spec.en.md)
 
 This is the field-level source of truth. For the practical development workflow,
 see the [TAFFISH App Developer Guide](app-developer-guide.en.md). For container
@@ -160,6 +160,8 @@ command_mode = true
 - `taf-my-tool -- --help`: keep the default body and forward the option.
 - `taf-my-tool -- sample.fa`: `--` only ends wrapper option parsing; the command still attempts to run `sample.fa`. Use `taf-my-tool my-tool sample.fa` for positional input.
 
+These examples run the launcher directly. Omit the launcher’s `--` in compile previews and inline Flow calls. See [wrapper calls](taf-script-tutorial.en.md#wrapper-calls).
+
 ## `[container]`
 
 Optional. Mainly used by containerized tool apps.
@@ -272,7 +274,9 @@ Use bare command keys such as `taf-align`, without quotes. Values are normally f
 - `taf-demo-vv0.1.0-r1` maps to `taf-demo = "v0.1.0-r1"`. Keep the version's own `v`.
 - For versions containing `-v`, declare `taf-demo = "1-v2-r1"` before building to disambiguate `taf-demo-v1-v2-r1`. Also declaring `taf-demo-v1 = "2-r1"` makes `taf check` and `taf build` fail with an ambiguity error and leave the manifest intact.
 
-When building a flow command, `taf build` synchronizes `[dependencies]` from `[[taf:...]]` before checking the cache. Even a cache hit may rewrite this section, removing obsolete entries and comments. If a dependency is undeclared, review the call, build the command, inspect the diff and rerun `taf check`.
+When building a Flow command, `taf build` synchronizes `[dependencies]` from `[[taf:...]]` calls in the main file before checking the cache. Since 0.13.2, it leaves `taffish.toml` untouched when the commands and their versions match. Otherwise it regenerates the section, which may remove obsolete entries and comments within it. It writes a UTF-8 file in the same directory, preserves the original permission bits and atomically replaces the original.
+
+If a dependency is undeclared, review the call, build the command, inspect the diff and rerun `taf check`. Older Linux/LispWorks builds could truncate a manifest containing non-ASCII text. See [recovering a Flow manifest](troubleshooting.en.md#flow-manifest).
 
 ## `[platform]`
 

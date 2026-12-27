@@ -51,6 +51,10 @@ The structured guide uses a verified `help-v1` description for this release, bun
 
 **Which shell sees the quotes?** Raw text containing spaces may split into several words. Outer single or double quotes group a value in your local shell, which normally strips those quotes. If the wrapper calls another shell, use inner quotes where the release instructions require them. At the relevant layer, single quotes preserve literal text while double quotes still allow variable expansion. Hub does not expand variables or verify the arguments ultimately received.
 
+**From draft to preview.** Locate the installed launcher with `taf which`, then [compare the same call across interfaces](taf-script-tutorial.en.md#wrapper-calls) using `--compile`. Do not paste the whole terminal command into MCP `args` or copy shell quoting into [typed inputs](taffish-mcp.en.md#app-values).
+
+**Copyable does not mean runnable.** If the wrapper joins arguments into shell text, a title such as `A (B)` with outer quotes alone can cause a syntax error in the next shell. Use inner single quotes and check that the generated command still contains `'A (B)'`. If the first option is the program’s `--version`, use `launcher -- --version` for a direct run and `launcher --compile --version` for a preview.
+
 Editing the terminal text creates an unchecked manual draft. The assessment below still describes the form, and further form changes will not overwrite the edit. Save any changes you need before choosing **Restore from form**.
 
 <a id="record"></a>
@@ -77,7 +81,7 @@ The [RNA-seq Flow Family](https://taffish.github.io/rnaseq-flows/) explains how 
 ## Find and install an App
 
 Follow [Quick start](quick-start.en.md) to install TAFFISH and check `taf --version`.
-These examples use 0.13.1 in user scope. Refreshing the index and installing from
+These examples use 0.13.2 in user scope. Refreshing the index and installing from
 public repositories require network access. Installation also requires Git.
 You need a container backend only when you run FastQC.
 

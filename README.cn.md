@@ -6,7 +6,7 @@ TAFFISH 让你在现有脚本里直接调用带版本的生信工具和轻量流
 
 **系统级安装**　要让整台设备上的用户都能使用 TAFFISH，请管理员查看[主仓库的全局安装步骤](https://github.com/taffish/taffish/blob/main/README-CN.md#标准安装)或[系统管理员指南](zh/system-administration.cn.md#系统级安装-taffish)。全局安装后，`taf` 仍默认管理个人 App。管理共享 App 时请显式加上 `--system`。
 
-本指南适用于 **TAFFISH 0.13.1**。用 `taf --version` 检查本机版本。[升级与回退](zh/quick-start.cn.md#migration) · [Core 发布记录](https://github.com/taffish/taffish/releases) · 旧版文档 [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0) / [0.11.0](https://github.com/taffish/taffish-docs/tree/v0.11.0)
+本指南适用于 **TAFFISH 0.13.2**。用 `taf --version` 检查本机版本。[升级与回退](zh/quick-start.cn.md#migration) · [Core 发布记录](https://github.com/taffish/taffish/releases) · 旧版文档 [0.13.1](https://github.com/taffish/taffish-docs/tree/v0.13.1) / [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0) / [0.11.0](https://github.com/taffish/taffish-docs/tree/v0.11.0)
 
 <a id="目录"></a>
 
@@ -16,7 +16,7 @@ TAFFISH 让你在现有脚本里直接调用带版本的生信工具和轻量流
 | --- | --- | --- |
 | 第一次运行 | [快速开始](zh/quick-start.cn.md) | [核对 FastQC 输出](zh/quick-start.cn.md#first-run) · [只有索引刷新失败](zh/troubleshooting.cn.md#post-install) |
 | 查找、安装和复用 App | [按用途搜索](zh/taffish-hub.cn.md#local-search) · [选定发行版](zh/index-json-spec.cn.md#select-release) | [查对应版本的参数资料](zh/app-interfaces.cn.md) · [记录准确版本](zh/index-json-spec.cn.md#compact-query) |
-| 编写分析脚本或封装工具 | [写第一个 TAF 脚本](zh/taf-script-tutorial.cn.md) · [创建 App](zh/app-developer-guide.cn.md) | [修正一次编译错误](zh/taf-script-tutorial.cn.md#diagnose) · [核对 Flow 依赖](zh/flow-dependencies.cn.md) |
+| 编写分析脚本或封装工具 | [写第一个 TAF 脚本](zh/taf-script-tutorial.cn.md) · [创建 App](zh/app-developer-guide.cn.md) | [修正一次编译错误](zh/taf-script-tutorial.cn.md#diagnose) · [检查参数传递](zh/taf-script-tutorial.cn.md#wrapper-calls) · [核对 Flow 依赖](zh/flow-dependencies.cn.md) |
 | 让 AI 帮忙复核 | [使用随包 Skill](zh/agent-skill.cn.md) · [连接本机 MCP](zh/mcp-clients.cn.md) | [检查草稿](zh/agent-skill.cn.md#check-draft) · [复核完整命令预览](zh/taffish-mcp.cn.md#shell-pages) |
 | 部署和维护 | [共享服务器与 HPC](zh/system-administration.cn.md) · [安全模型](zh/security-model.cn.md) | [检查安装收据](zh/troubleshooting.cn.md#receipt) · [按症状排查](zh/troubleshooting.cn.md) |
 
@@ -59,7 +59,7 @@ TAFFISH 让你在现有脚本里直接调用带版本的生信工具和轻量流
 
 ## 文档维护说明
 
-在每页顶部切换 `en/` 和 `zh/` 两版。使用 Python 3.11 或更新版本，在仓库根运行 `python3 -B tests/check_docs.py` [离线核对](tests/check_docs.py)链接和示例语法。追加 `--bin-dir /path/to/bin`，用同批 0.13.1 三个程序验证本地检索、编译、临时安装与只读 MCP 示例。
+在每页顶部切换 `en/` 和 `zh/` 两版。使用 Python 3.11 或更新版本，在仓库根运行 `python3 -B tests/check_docs.py` [离线核对](tests/check_docs.py)链接和示例语法。追加 `--bin-dir /path/to/bin`，用同批 0.13.2 三个程序验证本地检索、编译、临时安装与只读 MCP 示例。
 
 ## 许可证
 

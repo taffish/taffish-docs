@@ -2,7 +2,7 @@
 
 [English](../en/mcp-clients.en.md) | [中文](mcp-clients.cn.md)
 
-本页说明如何为 TAFFISH 0.13.1 注册本机**只读连接**。免注册方式见[随包 Skill](agent-skill.cn.md)，管理操作和逐项批准执行见 [MCP 模式](taffish-mcp.cn.md)。使用 0.13.0 请看[对应指南](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/mcp-clients.cn.md)。
+本页说明如何为 TAFFISH 0.13.2 注册本机**只读连接**。免注册方式见[随包 Skill](agent-skill.cn.md)，管理操作和逐项批准执行见 [MCP 模式](taffish-mcp.cn.md)。旧版：[0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/mcp-clients.cn.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/mcp-clients.cn.md)。
 
 ## 目录
 
@@ -80,6 +80,8 @@ claude mcp list
 
 ## 验证
 
+[升级或回退](quick-start.cn.md#migration)时一起更换三个命令，重启每条连接的服务。`taffish_get_version` 返回的 `taffish_mcp`、`taf`、`taffish` 是服务内置版本，请与终端的三条版本输出对照。
+
 1. 重新连接并选中 `taffish_read`，向 `taffish_get_version` 传入 `{"includeIdentity":true}`。查系统安装收据时加上 `"scope":"system"`。核对 `connection.workspace`、`connection.user_home` 与 `connection.system_home`。即使服务装在系统目录，每次查 App 仍默认用 `user`。
 2. 核对 `identity.executable`。若有摘要，比较 `identity.startup_sha256`、`identity.disk_sha256` 和 `identity.receipt_mcp_sha256`。`null` 表示未知。若 `startup_file_unchanged` 或 `same_bytes` 为假，重启服务并[核实安装收据](troubleshooting.cn.md#receipt)。
 3. 确认 `mode=readonly`、`management_enabled=false` 和 `execution_enabled=false`。在 `tools/list` 中应能找到 `taffish_plan_install`，看不到 `taffish_install_app` 和 `taffish_start_approved_run`。模式缺失或工具不符时先停用这条连接。
@@ -94,6 +96,8 @@ claude mcp list
 让助手用 `taffish_get_help` 查询 `topic=arguments`。采用从 1 开始的编号时，应能找到 `::$1::`。这一步无需安装任何 App，能验证客户端已接入本机帮助。若本机构建没有指定章节，按[主题翻页](taffish-mcp.cn.md#资源)。
 
 想查 App 时，先看该连接提供的工具声明。支持 `compact` 时可以[按用途查找](taffish-mcp.cn.md#find-apps)。遇到旧服务，请省略未声明的字段。
+
+**客户端适配**：上方配置的 `args` 只用于启动服务。读取 [App 规划](taffish-mcp.cn.md#app-values)时，按键核对完整结果中的外层 `status` 和 `executionEligible`。处理[包装器编译](taffish-mcp.cn.md#wrapper-preview)结果时，从 0.13.2 起用 `structuredContent.args` 的数组长度判断参数个数：`[]` 取代旧的 `false`，`[""]` 仍有一项。字段缺失时先查工具错误。
 
 ## 故障排查
 

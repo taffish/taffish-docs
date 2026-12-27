@@ -2,9 +2,9 @@
 
 [English](../en/taf-app-curation-guide.en.md) | [中文](taf-app-curation-guide.cn.md)
 
-本手册供 TAFFISH Hub 维护者检查一个 App 能否发布和收录。新项目从 TAFFISH 0.13.1 的 `taf new` 开始。生成的模板还需补齐元数据、帮助和测试。`augustus` 是早期案例，请以本版模板为准。
+本手册供 TAFFISH Hub 维护者检查一个 App 能否发布和收录。新项目从 TAFFISH 0.13.2 的 `taf new` 开始。生成的模板还需补齐元数据、帮助和测试。`augustus` 是早期案例，请以本版模板为准。
 
-查字段用 [`taffish.toml` 规范](taffish-toml-spec.cn.md)，查镜像实现用[容器化 App 最佳实践](container-apps.cn.md)。旧版请参阅 [0.13.0 手册](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/taf-app-curation-guide.cn.md)。
+查字段用 [`taffish.toml` 规范](taffish-toml-spec.cn.md)，查镜像实现用[容器化 App 最佳实践](container-apps.cn.md)。旧版请参阅 [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/taf-app-curation-guide.cn.md)、[0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/taf-app-curation-guide.cn.md)。
 
 ## 目录
 
@@ -164,7 +164,7 @@ test = ["my-tool --help"]
 - `release` 是 TAFFISH 包装层 release。
 - `[container].image` tag 应与 `<version>-r<release>` 对齐。
 - `[repository].url` 是 TAFFISH app 仓库，不是上游仓库。
-- 公开 App 建议在 `[meta]` 填写[检索信息](taffish-toml-spec.cn.md#meta)。用一句话说明输入和用途，关键词包含用户会搜索的任务或格式。网页和 0.13.1 的本地 `taf search` 都能利用这些信息。
+- 公开 App 建议在 `[meta]` 填写[检索信息](taffish-toml-spec.cn.md#meta)。用一句话说明输入和用途，关键词包含用户会搜索的任务或格式。Hub 网页使用这些字段；从 0.13.1 起，本地 `taf search` 也会检索推荐版本的这些字段。
 - `[upstream]` 描述被包装的软件，不描述 TAFFISH app 自己。
 - 对生信工具，精修阶段应查阅上游文档、论文页面、DOI 或 PubMed，确认 canonical
   citation。推荐填写 `citation` 和 `doi`；如果能确认 PMID，也填写 `pmid`。不要猜测引用元数据。
@@ -191,6 +191,8 @@ taf-my-tool -- --input data.txt
 ```
 
 `--` 结束 wrapper 选项解析，但不解除自动命令模式。`<taf-app:...>` 的首个运行参数去掉首尾空格、制表符后非空且不以 `-` 开头时，全部实参以空格拼成命令替换主体。传位置参数或子命令时显式写出上游程序名；测试含空格和特殊字符的输入，不要假设 shell 文本保留原始参数边界。
+
+将直接运行的示例改写成[编译预览或 Flow 内联调用](taf-script-tutorial.cn.md#wrapper-calls)时，去掉启动器的 `--`，保留上游程序自己的 `--`。用一个含空格的可信路径，核对实际接收端的参数个数、顺序和原值。
 
 ```sh
 taf-my-tool my-tool --help
@@ -487,6 +489,8 @@ TAFFISH_CONTAINER_BACKEND=docker target/taf-my-tool-v1.0.0-r1 -- --help
 
 核对每个声明平台。按 `[smoke]` 在全新断网环境中验证命令和退出码；另用真实 wrapper 验证小输入、输出、失败路径和挂载写回。Podman、Apptainer 等后端需要独立实测，不能从 Docker 结果推断。
 
+对读写管道的工具，分开捕获 stdout 和 stderr，比对实际输出字节及退出码。0.13.2 生成的脚本把自动拉取进度送到 stderr；[拉取失败](troubleshooting.cn.md#ghcr-镜像拉取失败)应在启动容器前停止。
+
 **按目标渠道预演。** 推荐正式版：
 
 ```sh
@@ -494,6 +498,8 @@ taf publish --build --release --dry-run
 ```
 
 预发布加 `--pre`，非默认维护版加 `--no-latest`。只有只发 tag 时才用 `taf publish --dry-run`。预演可能访问远端，不构建、不提交、不推送。正常应为 `outcome: planned` 和 `remote: checked`，且没有跳过或不可用的必需检查。仅确认首包目标未创建时，用 `--create-repo` 预演，可接受 `remote: missing`，由维护者另行建仓。预演通过不代表已发布。
+
+预演不锁定仓库和标签。遇到预检失败或同标签冲突，按[发布恢复](troubleshooting.cn.md#publish-retry)核对已有事务，不能给已有事务临时补加 `--create-repo`。
 
 检查清单：
 

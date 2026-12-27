@@ -16,7 +16,7 @@ Start with a two-line script and inspect the shell that TAFFISH generates. You o
 - [Block Parameters](#block-parameters)
 - [Built-In Parameters](#built-in-parameters)
 - [Container Tags](#container-tags)
-- [Tool App Wrapper](#tool-app-wrapper)
+- [Tool App Wrapper: Terminal, Flow And MCP](#wrapper-calls)
 - [Flow App With Dependencies](#flow-app-with-dependencies)
 - [Help Text](#help-text)
 - [Check, Run, Build](#check-run-build)
@@ -141,7 +141,7 @@ Save the four lines above as `positions.taf`. Supply just the input name to repr
 taffish positions.taf "one file"
 ```
 
-TAFFISH 0.13.1 reports the missing `$2` at line 4, column 15, the start of `::$2::`. Keep the placeholder and supply the output name as a second argument.
+TAFFISH 0.13.2 reports the missing `$2` at line 4, column 15, the start of `::$2::`. Keep the placeholder and supply the output name as a second argument.
 
 ```sh
 taffish positions.taf "one file" "two files"
@@ -311,8 +311,7 @@ TAFFISH_CONTAINER_BACKEND=podman taf-my-tool-v0.1.0-r1 -- --help
 TAFFISH_CONTAINER_BACKEND=podman taf-my-tool-v0.1.0-r1 --compile --help
 ```
 
-This does not override explicit `<docker:...>`, `<podman:...>`, or
-`<apptainer:...>` tags.
+This setting only applies to tags whose candidates include `container`. For mixed tags and nested Flows, see [backend selection](container-apps.en.md#backend-selection).
 
 For app-specific backend runtime requirements, use structured container
 arguments:
@@ -336,36 +335,41 @@ taf build --image --backend podman
 
 Use the same backend to run the locally built image. To reuse an existing image, `taf new my-tool --tool --image ghcr.io/taffish/my-tool:0.1.0-r1` creates a project without a Dockerfile. Check that the backend can access the image and use plain `taf build` for the launcher.
 
+<a id="wrapper-calls"></a>
+
 ## Tool App Wrapper
 
-A simple tool app normally keeps the upstream CLI intact:
+Use `taf which taf-my-tool` to locate the installed launcher and read its `--help`. Suppose `taf-my-tool` selects the example version `taf-my-tool-v0.1.0-r1`, which runs `my-tool` by default:
 
 ```taf
 <taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
 my-tool ::*ARGV*::
 ```
 
-These commands assume the `taf-my-tool` alias is installed and active. Arguments starting with an option go to the default body:
+**Who handles the options?** On a direct run, a leading `--` ends launcher options. It does not force the default program. If the first remaining argument is nonempty after trimming spaces and tabs and does not start with `-`, `<taf-app:...>` joins all arguments into a command that replaces the default body.
 
-```sh
-taf-my-tool -- --help
-taf-my-tool -- --input sample.fa --output result.txt
-```
+| Terminal input | Behavior in this example |
+| --- | --- |
+| `taf-my-tool --version` | Show the package version. |
+| `taf-my-tool -- --version` | Use the default body to run `my-tool --version`. |
+| `taf-my-tool -- my-tool report` | Run `my-tool report`. The launcher separator is optional here. |
+| `taf-my-tool -- report` | Try to run a program named `report`. Name the program before a subcommand or positional input. |
+| `taf-my-tool helper-command --help` | Call the separate `helper-command` program in the same image. |
 
-`<taf-app:...>` also supports automatic command mode. After wrapper option parsing, check the first argument with leading and trailing spaces and tabs trimmed. If it is nonempty and does not start with `-`, TAFFISH joins all arguments with spaces to replace the default body. `--` only ends wrapper option parsing. For positional inputs, name the program explicitly, as in `taf-my-tool my-tool sample.fa`.
+**Move the same command to a Flow or MCP.** Suppose `my-tool report` accepts a title and should receive `A (B)` as one value. These examples assume this simple wrapper joins arguments into shell text.
 
-```sh
-taf-my-tool my-tool --help
-taf-my-tool helper-command --help
-```
+| Entry point | Input |
+| --- | --- |
+| Terminal preview | `taf-my-tool --compile my-tool report --title "'A (B)'"` |
+| Flow `<taffish>` block | `[[taf: taf-my-tool-v0.1.0-r1 my-tool report --title "'A (B)'" ]]` |
+| Raw MCP preview with `taffish_compile_app_invocation` | Set `target` to `taf-my-tool-v0.1.0-r1` and `args` to `["my-tool","report","--title","'A (B)'"]`. |
+| MCP planning with `taffish_plan_invocation` | If the interface declares this field and encoding, supply the original value in `values`: `{"title":"A (B)"}`. |
 
-This is important for tool apps that package several executables in one image.
-You do not need to create one TAFFISH app per helper executable just to make it
-reachable.
+Inline calls add `--compile` automatically. Omit the launcher’s `--` inside the call, after `--compile` and in MCP `args`. For example, `taf-my-tool --compile -- my-tool report` generates `my-tool -- my-tool report`. Keep any `--` the upstream tool itself needs in its original position, as in `my-tool report -- x`. In the project command `taf compile -- ...`, `taf` handles the `--` separator.
 
-Do not add shell builtins such as `exec` unless the generated runtime actually
-runs through a shell context that supports them. In a container command wrapper,
-`exec` may be treated as an executable name and fail.
+The calling shell removes the outer double quotes. The single quotes survive in `my-tool report --title 'A (B)'` so the next shell reads one title. Writing only `"A (B)"` loses that protection: parentheses can cause a syntax error and spaces can silently split arguments. Do not add those extra quotes to ordinary argv or individually encoded block arguments. Check apostrophes, variables and command substitutions separately.
+
+A preview neither validates upstream options nor runs the tool. Check the count, order and values at the receiving end. A semicolon can switch a command to a heredoc. Even if the outer script passes `sh -n`, check the actual body passed to Bash after host expansion with `bash -n`. Prefer a reviewed script for complex expressions. When a container runs a simple command directly, it may treat a shell builtin such as `exec` as an executable name.
 
 ## Flow App With Dependencies
 

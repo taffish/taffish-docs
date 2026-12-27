@@ -16,7 +16,7 @@
 - [块参数](#块参数)
 - [内置参数](#内置参数)
 - [容器标签](#容器标签)
-- [Tool app wrapper](#tool-app-wrapper)
+- [Tool app wrapper：终端、Flow 与 MCP](#wrapper-calls)
 - [带依赖的 Flow app](#带依赖的-flow-app)
 - [帮助文本](#帮助文本)
 - [检查、运行、构建](#检查运行构建)
@@ -140,7 +140,7 @@ echo "output: ::$2::"
 taffish positions.taf "one file"
 ```
 
-TAFFISH 0.13.1 提示缺少 `$2`，并指向第 4 行第 15 列的 `::$2::`。保留源码中的占位符，在命令行补上第二个参数，也就是输出文件名。
+TAFFISH 0.13.2 提示缺少 `$2`，并指向第 4 行第 15 列的 `::$2::`。保留源码中的占位符，在命令行补上第二个参数，也就是输出文件名。
 
 ```sh
 taffish positions.taf "one file" "two files"
@@ -305,7 +305,7 @@ TAFFISH_CONTAINER_BACKEND=podman taf-my-tool-v0.1.0-r1 -- --help
 TAFFISH_CONTAINER_BACKEND=podman taf-my-tool-v0.1.0-r1 --compile --help
 ```
 
-它不会覆盖显式的 `<docker:...>`、`<podman:...>` 或 `<apptainer:...>` 标签。
+只有候选含 `container` 的标签受此设置影响。混合标签与多层 Flow 见[选择后端](container-apps.cn.md#backend-selection)。
 
 对于 app 自身的 backend runtime 需求，使用结构化容器参数：
 
@@ -327,35 +327,41 @@ taf build --image --backend podman
 
 本地运行时选择构建镜像所用的后端。用 `taf new my-tool --tool --image ghcr.io/taffish/my-tool:0.1.0-r1` 复用已有镜像时，脚手架不生成 Dockerfile。确认后端能够使用该镜像，再用普通 `taf build` 构建启动器。
 
+<a id="wrapper-calls"></a>
+
 ## Tool app wrapper
 
-一个简单 tool app 通常尽量保留上游 CLI：
+先用 `taf which taf-my-tool` 核对安装的启动器，再读该版的 `--help`。假设 `taf-my-tool` 指向示例版本 `taf-my-tool-v0.1.0-r1`，默认运行 `my-tool`：
 
 ```taf
 <taf-app:container:ghcr.io/taffish/my-tool:0.1.0-r1>
 my-tool ::*ARGV*::
 ```
 
-以下命令假设已经安装并启用了 `taf-my-tool` 别名。以选项开头的实参会交给默认主体：
+**先看谁处理选项。** 直接运行时，开头的 `--` 只结束启动器的选项解析，不会强制使用默认程序。`<taf-app:...>` 检查剩余第一项：去掉首尾空格和制表符后非空且不以 `-` 开头，就用所有实参拼成命令，替换默认正文。
 
-```sh
-taf-my-tool -- --help
-taf-my-tool -- --input sample.fa --output result.txt
-```
+| 终端输入 | 本例行为 |
+| --- | --- |
+| `taf-my-tool --version` | 显示包装版本。 |
+| `taf-my-tool -- --version` | 使用默认正文，运行 `my-tool --version`。 |
+| `taf-my-tool -- my-tool report` | 运行 `my-tool report`。这里的启动器分隔符可省略。 |
+| `taf-my-tool -- report` | 尝试运行名为 `report` 的程序。传子命令或位置参数时要先写程序名。 |
+| `taf-my-tool helper-command --help` | 调用同一镜像内的独立程序 `helper-command`。 |
 
-`<taf-app:...>` 还支持自动命令模式。包装器解析选项后，若首个实参去掉首尾空格和制表符后非空且不以 `-` 开头，全部实参会用空格拼成命令，替换默认主体。`--` 只结束包装器的选项解析。传位置参数时请显式写程序名，如 `taf-my-tool my-tool sample.fa`。
+**把同一条命令移到 Flow 或 MCP。** 假设 `my-tool report` 接受一个标题，目标是让程序收到一个完整的 `A (B)`。以下只讨论这个拼接 Shell 文本的简单入口。
 
-```sh
-taf-my-tool my-tool --help
-taf-my-tool helper-command --help
-```
+| 入口 | 写法 |
+| --- | --- |
+| 终端预览 | `taf-my-tool --compile my-tool report --title "'A (B)'"` |
+| Flow 的 `<taffish>` 块 | `[[taf: taf-my-tool-v0.1.0-r1 my-tool report --title "'A (B)'" ]]` |
+| MCP 原始预览 `taffish_compile_app_invocation` | `target` 为 `taf-my-tool-v0.1.0-r1`，`args` 为 `["my-tool","report","--title","'A (B)'"]`。 |
+| MCP 规划 `taffish_plan_invocation` | 若描述已声明该字段及编码，`values` 中写原值 `{"title":"A (B)"}`。 |
 
-这对一个镜像里包含多个可执行程序的 tool app 很重要。为了让辅助程序可访问，
-不需要给每个辅助程序单独创建一个 TAFFISH app。
+内联调用会自动补入 `--compile`。不要把启动器的 `--` 搬进内联调用、`--compile` 之后或 MCP 的 `args`；例如 `taf-my-tool --compile -- my-tool report` 会生成 `my-tool -- my-tool report`。上游程序自己需要的 `--` 仍保留在原位，如 `my-tool report -- x`。项目命令 `taf compile -- ...` 中的 `--` 则由 `taf` 处理。
 
-除非确定生成的运行环境会经过支持 shell builtin 的 shell，否则不要随便添加
-`exec` 这类 shell builtin。在容器命令 wrapper 中，`exec` 可能被当作可执行文件名，
-从而导致运行失败。
+调用端 Shell 去掉外层双引号，留下两枚单引号。生成的 `my-tool report --title 'A (B)'` 中，单引号让下一层 Shell 把标题当作一个值。仅写 `"A (B)"` 会丢掉这层保护，括号可能报错，普通空格则可能悄悄拆分参数。不要把这套引号套用到逐项编码的参数块或普通 argv。含撇号、变量或命令替换的输入要另行检查。
+
+预览不验证上游选项，也不运行工具。核对接收端的参数个数、顺序和原值。含分号的命令可能改用 heredoc；外层 `sh -n` 通过后，还要检查宿主展开后实际交给 Bash 的正文（`bash -n`）。复杂表达式宜放进已检查的脚本。容器直接执行简单命令时，`exec` 等 Shell 内建命令可能被当成程序名。
 
 ## 带依赖的 Flow app
 

@@ -2,7 +2,7 @@
 
 [English](system-administration.en.md) | [中文](../zh/system-administration.cn.md)
 
-**For TAFFISH 0.13.1.** Check the version with `taf --version`. Older guides are available for [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/system-administration.en.md) and [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0).
+**For TAFFISH 0.13.2.** Check the version with `taf --version`. Older guides are available for [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/en/system-administration.en.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/system-administration.en.md) and [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0).
 
 This guide is for administrators who install TAFFISH on shared workstations,
 servers, or HPC login nodes. It covers system scope, permissions, shared shell
@@ -65,15 +65,15 @@ Custom deployments can set `TAFFISH_SYSTEM_HOME` and `TAFFISH_SYSTEM_BIN_DIR`. A
 
 ## Install TAFFISH System-Wide
 
-Choose GitHub or Gitee in [Quick Start](quick-start.en.md#install). Download just the installer from the `v0.13.1` tag, verify its origin independently and save it as `install-taffish.sh` for the commands below. If you have a package, see [local installation](#local-installation-and-runtime-terms). Before upgrading, review [migration checks](quick-start.en.md#migration).
+Choose GitHub or Gitee in [Quick Start](quick-start.en.md#install). Download just the installer from the `v0.13.2` tag, verify its origin independently and save it as `install-taffish.sh` for the commands below. If you have a package, see [local installation](#local-installation-and-runtime-terms). Before upgrading, review [migration checks](quick-start.en.md#migration).
 
 Preview in an administrator-controlled directory. A dry run neither downloads nor writes files and does not prove that signatures verify.
 
 ```sh
-sh install-taffish.sh --system --version 0.13.1 --verify gpg --dry-run
+sh install-taffish.sh --system --version 0.13.2 --verify gpg --dry-run
 ```
 
-After checking scope, paths and links, an administrator can run `sudo sh install-taffish.sh --system --version 0.13.1 --verify gpg`. On Linux, read the terms below first. With `--prefix DIR`, commands go to `DIR/bin` and data to `DIR/share/taffish`. Set both system variables above for later calls. For non-ASCII paths, use a UTF-8 locale and check `taf config path --system`.
+After checking scope, paths and links, an administrator can run `sudo sh install-taffish.sh --system --version 0.13.2 --verify gpg`. On Linux, read the terms below first. With `--prefix DIR`, commands go to `DIR/bin` and data to `DIR/share/taffish`. Set both system variables above for later calls. For non-ASCII paths, use a UTF-8 locale and check `taf config path --system`.
 
 For 0.11.0, if Gitee returns HTTP 403 for a macOS Apple Silicon binary, use the
 [instructions for installing from the tagged archive](quick-start.en.md#other-installation-options).
@@ -91,7 +91,7 @@ Standard paths create shared links to the [bundled Skill](agent-skill.en.md) wit
 
 ### Local installation and runtime terms
 
-Prepare the matching 0.13.1 installer, complete platform package and verification
+Prepare the matching 0.13.2 installer, complete platform package and verification
 files as described in [Quick Start](quick-start.en.md#local-and-offline-installation).
 Neither official platform package requires a separate Lisp installation.
 [x86-64 Linux](troubleshooting.en.md#linux-runtime) requires glibc 2.17+, suitable kernel features, `tar` and `gzip`; Apple Silicon needs macOS 15 or later and uses
@@ -102,20 +102,20 @@ With `gpg` and `gpgv` available, read the runtime terms from the verified
 package first. This command does not install or execute its programs:
 
 ```sh
-sh install-taffish.sh --local --version 0.13.1 --verify gpg --show-runtime-license
+sh install-taffish.sh --local --version 0.13.2 --verify gpg --show-runtime-license
 ```
 
 Linux users do not need to buy or install LispWorks. For a shared installation, arrange for users to read and accept the terms. Accept on their behalf only if authorized. **Read the Agreement ID in the output above.** Packages with the same TAFFISH version can carry different terms.
 
 | Terms in the Linux package | Installation, reinstallation and upgrades |
 | --- | --- |
-| `TAFFISH-LW-RUNTIME-2` (0.13.0 and 0.13.1) | The installer displays a notice and continues without reading from a terminal. Installing or using TAFFISH means you accept the terms. If you disagree, do not install or use it. Existing scripts can keep `--accept-runtime-license`. |
+| `TAFFISH-LW-RUNTIME-2` (0.13.0, 0.13.1 and 0.13.2) | The installer displays a notice and continues without reading from a terminal. Installing or using TAFFISH means you accept the terms. If you disagree, do not install or use it. Existing scripts can keep `--accept-runtime-license`. |
 | `TAFFISH-LW-RUNTIME-1` (including 0.12.0) or unrecognized terms | Type `yes` on the controlling terminal. Without one, installation stops unless you pass `--accept-runtime-license`. Use that flag only after reading the terms and confirming you can accept them. |
 
 After confirming revision 2 and agreeing to its terms, an administrator can install offline with the same files.
 
 ```sh
-sudo sh install-taffish.sh --local --version 0.13.1 --system --verify gpg
+sudo sh install-taffish.sh --local --version 0.13.2 --system --verify gpg
 ```
 
 Both platforms install the license files under `<TAFFISH_HOME>/share/licenses/`. The Linux receipt records the terms file, its hash and `runtime_license_acceptance`. The value is `installation` for acceptance by installation, `flag` for the explicit option or `terminal` for a typed `yes`. On macOS you can read the SBCL notices without a Linux license prompt.

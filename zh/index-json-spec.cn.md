@@ -2,7 +2,7 @@
 
 [English](../en/index-json-spec.en.md) | [中文](index-json-spec.cn.md)
 
-TAFFISH Hub 用同一份索引生成网页和分发软件。`taf update` 获取索引，`taf info` 和 `taf install` 读取所选范围的本地快照。本文按 TAFFISH 0.13.1 解释客户端行为。使用旧版请查[0.13.0 规范](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/index-json-spec.cn.md)。
+TAFFISH Hub 用同一份索引生成网页和分发软件。`taf update` 获取索引，`taf info` 和 `taf install` 读取所选范围的本地快照。本文按 TAFFISH 0.13.2 解释客户端行为。旧版请查 [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/index-json-spec.cn.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/index-json-spec.cn.md)。
 
 当前 schema version：
 

@@ -6,7 +6,7 @@ TAFFISH 把生物信息学工具和轻量流程封装成带版本号的 shell �
 固定使用 FastQC 0.12.1 的第 1 个 TAFFISH 包装修订。升级到其他修订后，只要保留这版安装，
 旧脚本仍可调用它。结果能否重现还取决于输入、参数、数据库、运行环境等条件。
 
-**TAFFISH 0.13.1** · 用 `taf --version` 核对本机版本。[Core 发布页](https://github.com/taffish/taffish/releases) · 旧版文档 [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)
+**TAFFISH 0.13.2** · 用 `taf --version` 核对本机版本。[Core 发布页](https://github.com/taffish/taffish/releases) · 旧版文档 [0.13.1](https://github.com/taffish/taffish-docs/tree/v0.13.1) / [0.13.0](https://github.com/taffish/taffish-docs/tree/v0.13.0) / [0.12.0](https://github.com/taffish/taffish-docs/tree/v0.12.0)
 
 三个命令各有分工：
 
@@ -63,6 +63,7 @@ taf doctor --user
 ```
 
 三个命令应来自同一套安装。同一版本可能有多个构建，必要时对照安装收据核实。
+升级时，若 `TAFFISH` 或 `PATH` 已选中新编译器，可继续使用标准启动器。以前导出的 Shell 脚本需重新生成。
 运行预构建程序无需另装 Lisp；`taf doctor` 列出的工具由不同任务使用，不必全部装齐。
 
 | 默认位置 | 个人安装 | 系统安装 |
@@ -138,7 +139,7 @@ taffish hello.taf
 printf '%s\n' '<shell>' 'cat "::$1::"' | taffish --
 ```
 
-0.13.1 的诊断指出第 2 行第 6 列的 `::$1::` 缺少参数。保留占位符，把带空格的路径作为一个参数传入，再编译一次。
+0.13.2 的诊断指出第 2 行第 6 列的 `::$1::` 缺少参数。保留占位符，把带空格的路径作为一个参数传入，再编译一次。
 
 ```sh
 printf '%s\n' '<shell>' 'cat "::$1::"' | taffish -- 'demo reads.txt'
@@ -337,7 +338,9 @@ echo "argv   : ::*ARGV*::"
 
 最后一行展示拼接后的 shell 文本，不保留原始 argv 边界。普通占位符也插入原始
 文本；显式传入的 `@:` 参数块则逐 token 编码。不要用展示文本充当安全的参数转发。
-详见 [TAF 脚本教程](taf-script-tutorial.cn.md)。
+详见 [TAF 脚本教程](taf-script-tutorial.cn.md#wrapper-calls)。
+
+从 0.13.2 起，`::*WORKDIR*::` 和 `::*LOADDIR*::` 保留原生路径，包括字面方括号。手写 Shell 仍需检查引号，避免未加引号的 `sample[1]` 匹配到 `sample1`。
 
 TAFFISH 的转义不是通用 shell 风格转义，只有少数语法字符会被特定解析器消费。
 
@@ -401,23 +404,25 @@ fastqc --version
 
 ```sh
 # 选择一个 backend，例如 podman
-podman image exists ghcr.io/taffish/fastqc:0.12.1-r1 || podman pull ghcr.io/taffish/fastqc:0.12.1-r1
+if ! podman image exists ghcr.io/taffish/fastqc:0.12.1-r1; then
+  podman pull ghcr.io/taffish/fastqc:0.12.1-r1 >&2 || exit "$?"
+fi
 podman run --rm -i \
   -w "$PWD" \
   -v "$HOME:$HOME" \
   -v "$PWD:$PWD" \
   -e "HOME=$HOME" \
   -e "USER=$USER" \
-ghcr.io/taffish/fastqc:0.12.1-r1 \
+  ghcr.io/taffish/fastqc:0.12.1-r1 \
   fastqc --version
 ```
 
 Docker、Podman 和 Apptainer 的具体命令会不同，但重要模型是一致的：
 
 - TAFFISH 会选择一个容器 backend。
-- 需要时检查或拉取镜像。
+- 按需检查或拉取镜像。自动拉取的输出写入 stderr；[拉取失败](container-apps.cn.md#image-pulls)时脚本停止。
 - 把容器内工作目录设置为当前 TAFFISH workdir。
-- 把用户 home 路径和当前 workdir 按相同路径 bind mount 进容器。
+- 按相同路径挂载主目录和工作目录。0.13.2 为自动挂载及容器工作目录加引号，保留空格和方括号。
 - 传入 `HOME`、`USER` 等常见环境变量。
 - 标签正文中的命令会在容器镜像内部执行。
 
@@ -441,7 +446,7 @@ fastqc --version
 taf run --backend docker -- --version
 ```
 
-`--backend` 只会强制泛化容器标签，例如 `<container:...>` 或 `<taf-app:container:...>`。如果标签已经明确写成 `<docker:...>`、`<podman:...>`、`<taf-app:docker:...>` 或 `<taf-app:podman:...>`，TAFFISH 会尊重标签中的显式后端。
+`--backend` 对候选含 `container` 的标签生效，包括 `<docker/container:...>`。从 0.13.2 起，`taf run` 的显式选择会传到 Flow 每一层自动内联调用。只列具体后端的标签仍按声明顺序选择，见[选择后端](container-apps.cn.md#backend-selection)。
 
 对于已经安装好的 `taf-*` 命令，或者直接使用 `taffish` 编译时，可以设置
 `TAFFISH_CONTAINER_BACKEND=apptainer|podman|docker`，在运行时强制通用
@@ -588,7 +593,7 @@ podman run --rm -i \
   my-tool --alpha 1
 ```
 
-`--help`、`--version` 和 `--compile` 由构建出的启动器处理。开头的 `--` 只结束启动器选项。
+`--help`、`--version` 和 `--compile` 由构建出的启动器处理。只有直接运行时，启动器才消耗开头的 `--`。不要把它带入 `--compile` 后的参数、内联调用或 MCP 的原始 `args`。见[同一命令的四种写法](taf-script-tutorial.cn.md#wrapper-calls)。
 之后，`<taf-app:...>` 会检查收到的第一个参数：去掉首尾空格和制表符后非空且不以 `-`
 开头时，把所有参数用空格连接成命令，替换原正文。例如 `taf-my-tool helper --help`
 运行同一环境中的 `helper`。`command_mode = false` 不能关闭这个行为。
@@ -619,6 +624,8 @@ taf build
 `taf run` 使用工作树，`target/<command>-v<version>-r<release>` 使用构建时冻结的源码和文档。
 修改源码后请重新构建。`taf build` 默认不构建镜像；发布前的准备见[推荐开发流程](#推荐开发流程)。
 
+从 0.13.2 起，运行脚本和启动器写为 UTF-8。`taf run` 将非终端 stdin、stdout 和 stderr 按原始字节传给子进程，不对管道数据转码。终端输入仍返回 EOF；已关闭的标准流分别接到 `/dev/null`，关闭输入读到 EOF，关闭输出则丢弃该路内容。
+
 ### Hub 命令
 
 先更新个人索引，再查询本地缓存。若个人目录已安装 FastQC `0.12.1-r1`，请跳过最后一行安装预览。
@@ -631,7 +638,7 @@ taf info fastqc 0.12.1
 taf install --dry-run fastqc 0.12.1-r1
 ```
 
-只知道用途时可[按关键词搜索](taffish-hub.cn.md#local-search)。0.13.1 的 `taf search` 会检索推荐版本的元数据，匹配范围和结果顺序可能与旧版不同。脚本需要固定版本时，用 [`taf info --compact --json`](index-json-spec.cn.md#compact-query) 核对 `version_id`，下次用返回的 `selector` 指定该版本。
+只知道用途时可[按关键词搜索](taffish-hub.cn.md#local-search)。从 0.13.1 起，`taf search` 会检索推荐版本的元数据，匹配范围和结果顺序可能与旧版不同。脚本需要固定版本时，用 [`taf info --compact --json`](index-json-spec.cn.md#compact-query) 核对 `version_id`，下次用返回的 `selector` 指定该版本。例如，完整 ID 为 `v1.0-r1` 时，传入 `vv1.0-r1`，因为选择器会去掉一个前导小写 `v`。
 
 不指定版本时使用包的推荐版或命令的默认版。`taf info` 和普通索引安装 `taf install` 也接受上游版本。两者按原文精确匹配，选择包装号最大的已收录版本（包括预发布，`r10` 高于 `r2`），找不到就报错。
 如需锁定某次包装，写全 `0.12.1-r1` 或用 `taf-fastqc-v0.12.1-r1`。
@@ -797,7 +804,7 @@ taffish-mcp
 - [贡献指南](https://github.com/taffish/taffish/blob/main/CONTRIBUTING.md)
 - [安全策略](https://github.com/taffish/taffish/blob/main/SECURITY.md)
 
-0.13.1 源码随附 Han Lisp 0.5.1。预构建程序不需要另外安装 Han。
+0.13.2 源码随附 Han Lisp 0.5.1。预构建程序不需要另外安装 Han。
 macOS 发行构建使用关闭 core 压缩支持的 SBCL，普通 Homebrew SBCL 构建仍可能需要 `zstd`。
 Linux x86-64 发行构建使用 LispWorks，运行时条款另列；目标环境除 glibc 2.17 或更高版本外，
 还要检查内核及宿主策略对 `getrandom`、带封印的 `memfd_create` 和 `/proc/self/fd` 的支持。
@@ -808,7 +815,7 @@ Han 使用 MIT 许可，其他捆绑组件遵循各自许可。
 
 ## TAFFISH app 项目结构
 
-用 0.13.1 的 `taf new my-tool --tool` 创建项目后，可看到以下基础结构。
+用 0.13.2 的 `taf new my-tool --tool` 创建项目后，可看到以下基础结构。
 
 ```text
 my-tool/
@@ -906,7 +913,7 @@ taf-multiqc = "1.35-r2"
 taf-aligner = ["1.0.0-r1", "1.0.0-r2"]
 ```
 
-构建 Flow 启动器会在检查缓存前同步依赖，可能改写 `[dependencies]` 并移除该节内的注释。
+构建 Flow 启动器会在检查缓存前[同步依赖](flow-dependencies.cn.md#依赖同步)。依赖命令和版本一致时保留原文件；变化时重写 `[dependencies]` 并原子替换 UTF-8 清单，可能移除该节内的注释。
 版本含 `-v` 时请先写出唯一匹配的显式声明。详见 [Flow 与依赖](flow-dependencies.cn.md)。
 
 可选的 `[upstream]` 记录原软件，区别于包装项目的 `[repository]` 和 `[package].license`。

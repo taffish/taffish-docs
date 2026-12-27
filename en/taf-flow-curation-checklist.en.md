@@ -39,9 +39,11 @@ Do not publish while any blocker remains.
 
 - [ ] All core bioinformatics commands come from explicit TAFFISH dependencies.
 - [ ] `[dependencies]` uses unquoted base command names and double-quoted full versions. All versions in an array are required. Versions containing `-v` have a unique matching declaration.
-- [ ] Checked actual calls in `[package].main`. After `taf build`, inspected the `taffish.toml` diff for removals and repeated `taf check`. A cache hit does not prove the manifest stayed unchanged. Check [mixed calls](flow-dependencies.en.md#mixed-calls) for a remaining unversioned launcher even when the manifest includes an exact version.
+- [ ] Checked actual calls in `[package].main`. After `taf build`, checked `taffish.toml` against the [dependency rules](taffish-toml-spec.en.md#dependencies). Since 0.13.2, matching commands and versions should leave the file untouched. For changed dependencies, checked removals and comments. Reran `taf check`. Check [mixed calls](flow-dependencies.en.md#mixed-calls) for a remaining unversioned launcher even when the manifest includes an exact version.
 - [ ] `[[taf: ...]]` calls in the main file (by default `src/main.taf`) match `taffish.toml`.
 - [ ] Checked the order of pipes and redirections for each step, including input sources, files subject to truncation and log destinations. For `shell=partial` or `streams=null` in an [MCP step summary](flow-dependencies.en.md#inspect-steps-with-mcp), checked the generated shell and actual results.
+- [ ] For nested Flows with containers, checked the actual backend at each level under `taf run --backend` against the [local run rules](app-developer-guide.en.md#local-check-and-run), distinguishing tags that include `container` from those naming only specific backends.
+- [ ] Used a trusted path with spaces and verified the argument count, order and values at the final receiver. For children using `::*ARGV*::` or command mode, checked [wrapper calls](taf-script-tutorial.en.md#wrapper-calls) separately; a parent argument block cannot guarantee end-to-end forwarding.
 - [ ] `[[taf: ...]]` appears at the real call site where the tool is executed,
       not only in an `if false` / dummy block at the top followed by indirect
       execution through `taffish_step_*`, `*_STEP`, `TAF_CMD`, or bare

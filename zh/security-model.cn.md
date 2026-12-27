@@ -4,7 +4,7 @@
 
 核对 TAFFISH 时，先区分三个问题：下载的文件是否匹配发布清单，安装的 App 是否对应所选版本，谁有权读取数据或启动任务。任何一项通过都不能替代另外两项。
 
-本文说明 TAFFISH 0.13.1 的安全边界。旧版请看 [0.13.0 指南](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/security-model.cn.md)。平台要求和固定安装本版的命令见[快速开始](quick-start.cn.md#install)。只想让助手查看项目时，先看[只读连接](#mcp-与-ai-安全边界)。
+本文说明 TAFFISH 0.13.2 的安全边界。旧版请看 [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/zh/security-model.cn.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/zh/security-model.cn.md)。平台要求和固定安装本版的命令见[快速开始](quick-start.cn.md#install)。只想让助手查看项目时，先看[只读连接](#mcp-与-ai-安全边界)。
 
 ## 目录
 
@@ -107,7 +107,7 @@ macOS 上，即使 GPG 验签成功，仍须满足 Apple 的代码签名或公�
 
 ## 安装器与镜像行为
 
-`--version` 固定载荷版本。要同时固定安装器，请独立核实并审查同一标签的脚本。0.13.1 的 GitHub 安装器优先获取 Release 附件，所需文件不可用时才回到同一标签的 raw 地址。校验时摘要、签名或公钥指纹不符会停止安装。
+`--version` 固定载荷版本。要同时固定安装器，请独立核实并审查同一标签的脚本。0.13.2 的 GitHub 安装器优先获取 Release 附件，所需文件不可用时才回到同一标签的 raw 地址。校验时摘要、签名或公钥指纹不符会停止安装。
 
 标准个人安装在交互式 Bash 或 Zsh 环境按需追加 `PATH` 设置，系统安装和自定义路径使用手动设置。先用 `--dry-run` 核对范围、路径、Skill 和配置计划。自行维护启动文件时加 `--no-modify-path`。它保留已有设置并记住选择。需要撤销时，请核对启动文件，只移除 `# >>> TAFFISH PATH >>>` 和 `# <<< TAFFISH PATH <<<` 之间的完整安装段落（含标记），保留自己的改动。[核对命令路径](troubleshooting.cn.md#path)
 
@@ -227,6 +227,8 @@ taf prune
 - 聚焦证明预期 executable 存在，以及一个最小命令可以运行。
 
 请从项目、数据或临时目录运行 App，先用启动器的 `--compile` 检查镜像和挂载参数。若不能让镜像访问个人文件，请使用隔离账户或环境。
+
+0.13.2 会给自动挂载路径和容器工作目录加上 Shell 引号，避免路径中的空格或方括号被误读。这不会收窄挂载权限，也不会替手写命令转义变量。检查[包装器的实际传参方式](taf-script-tutorial.cn.md#wrapper-calls)，不要把不可信文本拼进命令。
 
 ## MCP 与 AI 安全边界
 

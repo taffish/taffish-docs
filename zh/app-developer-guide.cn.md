@@ -2,7 +2,7 @@
 
 [English](../en/app-developer-guide.en.md) | [中文](app-developer-guide.cn.md)
 
-本文以 TAFFISH 0.13.1 为准，从新建项目讲到发布后验证。先用 `taf --version` 确认本机版本。
+本文以 TAFFISH 0.13.2 为准，从新建项目讲到发布后验证。先用 `taf --version` 确认本机版本。
 
 本地开发不需要加入官方组织。示例中的 `taffish` 仓库和镜像是占位地址，请替换成你有权维护的地址。进入官方 Hub 需联系维护者审核；向自己的仓库推送 tag 不等于被官方收录。
 
@@ -282,6 +282,8 @@ taf-my-tool helper-command --help
 
 在 `<taf-app:...>` 中，去掉 wrapper 选项后，如果第一个实参去掉首尾空格、制表符后非空且不以 `-` 开头，实参会用空格拼成一条命令，替代默认主体。`--` 只结束 wrapper 选项解析。因此要传位置参数请写 `taf-my-tool my-tool sample.fa`，不要写 `taf-my-tool -- sample.fa`。`[runtime]` 的 `pipe`、`command_mode` 是声明，不会切换这一行为。`::*ARGV*::` 展开为 shell 文本，不保证保留任意参数边界。
 
+预览 `taf-my-tool -- --help` 时写 `taf-my-tool --compile --help`。编译预览和 Flow 内联调用不加启动器的分隔符；上游程序自己的 `--` 仍要保留。含空格的路径如何跨过下一层 shell，见[包装器调用](taf-script-tutorial.cn.md#wrapper-calls)。
+
 Flow app 通常使用 `<taffish>`：
 
 ```taf
@@ -320,8 +322,10 @@ ARGS
 
 RUN
 <taf-app:shell>
-my-tool --input ::input:: --output ::output:: --threads ::threads::
+my-tool --input "::input::" --output "::output::" --threads "::threads::"
 ```
+
+这里的双引号保留普通空格，不能阻止所有 shell 展开。下面的 Flow 示例只使用不含空格和 shell 特殊字符的简单路径。实传参数块会逐项编码，使用时不要给整块加引号。如果子步骤再用命令模式拼接文本，仍要核对最终接收端的参数个数、顺序和原值。
 
 `@:` 块参数适合作为“某一步的高级追加参数槽”：
 
@@ -526,7 +530,9 @@ taf build --image --backend docker
 taf run --backend docker -- --input sample.fa
 ```
 
-`taf run --backend` 会强制泛化 `<container:...>` / `<taf-app:container:...>` 标签选择对应后端。它不会覆盖显式标签，例如 `<taf-app:podman:...>` 或 `<taf-app:docker:...>`。
+从 0.13.2 起，`taf run --backend docker` 会把本次选择沿自动编译的 `[[taf: ...]]` 逐层传下去，即使父 Flow 没有容器。含 `container` 的标签（包括 `<podman/container:...>`）使用 Docker，不可用时编译失败。只列具体后端的标签按声明顺序选择可用后端，例如 `<taf-app:podman:...>` 仍用 Podman，但更深一层的 `<container:...>` 仍收到 Docker 请求。
+
+手写 shell 调用不参与这条传递链。未指定后端时，每次编译都读取当时的环境。`taf run -- --backend docker` 把 `--backend docker` 当作 App 参数；`taf compile` 或 MCP 预览不会预先固定后续子编译的后端。
 
 命令 wrapper 安装后，或者直接使用 `taffish` 编译时，可以用
 `TAFFISH_CONTAINER_BACKEND=apptainer|podman|docker` 在运行时强制泛化容器标签：
@@ -538,6 +544,8 @@ TAFFISH_CONTAINER_BACKEND=podman taf-my-tool-v0.1.0-r1 --compile --help
 
 这个环境变量不会覆盖显式 backend 标签。本地项目运行时，`taf run --backend ...`
 的优先级高于这个环境变量。
+
+验证管道时，分别捕获 stdout 和 stderr。0.13.2 的 `taf run` 原样传递管道输入和两路输出；终端输入仍返回 EOF。生成的脚本把自动拉取进度送到 stderr，[拉取失败](troubleshooting.cn.md#ghcr-镜像拉取失败)时不再启动容器。
 
 本地镜像只在某个后端可用时，优先用上述临时选择。仅当 app 本身依赖某个后端时，才在 `src/main.taf` 固定后端：
 
@@ -592,7 +600,9 @@ target/taf-my-tool-v0.1.0-r1
 target/.taf-my-tool-v0.1.0-r1/
 ```
 
-命令读取冻结快照。修改源码或文档后重新 `taf build`；匹配的产物会复用。构建可能同步 `[dependencies]`，注意复核差异。升级 Core 不会自动替换旧 wrapper。以已补齐接口的薄工具为例，分别核对快照、版本、包装帮助、编译文本和上游帮助：
+0.13.2 用 UTF-8 写入 `taf run` 的临时脚本和 `taf build` 生成的启动器。命令读取冻结快照。修改源码或文档后重新 `taf build`；匹配的产物会复用。构建 Flow 时，若[依赖命令和版本](taffish-toml-spec.cn.md#dependencies)一致，0.13.2 保留 `taffish.toml` 原文；有变化时检查重写后的依赖节。用旧版 Linux/LispWorks 重建前先备份含非 ASCII 文本的清单；如有截断，先[恢复可靠副本](troubleshooting.cn.md#flow-manifest)。
+
+升级时一起更新三个核心命令。标准启动器通过 `TAFFISH` 或 `PATH` 选中新编译器即可继续使用；[以前导出的 shell 脚本](troubleshooting.cn.md#old-output)要重新生成。以已补齐接口的薄工具为例，分别核对快照、版本、包装帮助、编译文本和上游帮助：
 
 ```sh
 cmp docs/interface.cwl target/.taf-my-tool-v0.1.0-r1/docs/interface.cwl
@@ -654,9 +664,13 @@ taf publish --release --build --dry-run
 taf publish --release --build --yes
 ```
 
-如果发布中断，保持仓库、选项和 `release.md` 不变，重试同一条命令。已完成且匹配的步骤会跳过；
-提交、tag 或 Release 有冲突时会停止。已完成的版本不会被重新发布，也不会从后续版本取回 Latest。
-tag 已发布，不代表 app 的镜像构建已成功，也不代表该版本已被 Hub Index 收录。
+**发布失败后，先查[发布事务记录](troubleshooting.cn.md#publish-retry)。** 预演不写事务，也不锁定标签。
+
+- 0.13.2 新发起的 `--yes` 若未通过首次仓库预检，不会新建事务。核实地址和权限后可以修正选项，重新预演。
+- 已有事务（包括 0.13.1 留下的记录）即使 `commit` 为空也要保留原仓库、选项和 `release.md`。去掉 `--yes` 预演，确认后按原命令续发。
+- 共用同一 TAFFISH 用户目录时，同一仓库、同一标签的第二条并发 `--yes` 会在读取事务前报 `[publish:conflict]`。等第一条结束并核实结果，不要删锁文件。
+
+续发会跳过已匹配的步骤；提交、tag 或 Release 冲突时停止。已完成的版本不会被重新发布，也不会从后续版本取回 Latest。tag 已发布，不代表镜像构建成功或 Hub Index 已收录。
 
 ## 发布后检查
 

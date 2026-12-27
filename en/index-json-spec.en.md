@@ -4,8 +4,8 @@
 
 TAFFISH Hub uses the index both to build the website and to distribute software.
 `taf update` retrieves it. `taf info` and `taf install` read the local snapshot in
-the selected scope. This guide covers the TAFFISH 0.13.1 client. For the previous
-version, see the [0.13.0 specification](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/index-json-spec.en.md).
+the selected scope. This guide covers the TAFFISH 0.13.2 client. For older clients,
+see [0.13.1](https://github.com/taffish/taffish-docs/blob/v0.13.1/en/index-json-spec.en.md) / [0.13.0](https://github.com/taffish/taffish-docs/blob/v0.13.0/en/index-json-spec.en.md).
 
 Current schema version:
 
