@@ -149,6 +149,18 @@ def audit():
         home = pages[ROOT / ("README.md" if en else "README.cn.md")][1]
         check(str(path.relative_to(ROOT)) in LINK.findall(home),
               f"{path.name}: not in navigation")
+        if path.name.startswith(("taffish.", "app-developer-guide.", "taf-app-curation-guide.")):
+            preview = "taf publish --release --dry-run"
+            commands = [line.strip() for block in code(text, "sh") for line in block]
+            check(preview in commands, f"{path.name}: preview a source release by default")
+            if path.name.startswith("app-developer-guide."):
+                publish = preview.replace("--dry-run", "--yes")
+                check(publish in commands and preview in commands[:commands.index(publish)],
+                      f"{path.name}: preview and publish with the same release options")
+                check("`--build`" in prose, f"{path.name}: explain the optional wrapper build")
+            if path.name.startswith("taf-app-curation-guide."):
+                check(any(preview in block.splitlines() for block in snippets(text, "text")),
+                      f"{path.name}: use the source preview in the README template")
         if path.name.startswith(("mcp-clients.", "taffish-mcp.")):
             for example in snippets(text, "json"):
                 servers = json.loads(example).get("mcpServers", {})

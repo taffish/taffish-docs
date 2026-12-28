@@ -1076,7 +1076,7 @@ for the commit summary and the full file for release notes. Publishing uses sour
 default; `--build` is optional. This preview checks Git and remote state without building or publishing:
 
 ```sh
-taf publish --release --build --dry-run
+taf publish --release --dry-run
 ```
 
 For a prerelease, a maintenance release that leaves Latest unchanged, or a tag

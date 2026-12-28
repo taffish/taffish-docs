@@ -649,19 +649,22 @@ taf publish --dry-run
 `release.md`：第一行用作发布提交的摘要，全文用作 GitHub Release 说明。从 0.8.1 起，
 首行不能是默认占位符 `TODO` 或 `TODO: release summary`；正常摘要中可以出现 `todo`。
 
-**用选好的参数预览。** 例如，要构建 app 的命令包装器并发布为新的推荐正式版，先运行：
+**用选好的参数预览。** 默认发布 App 源码。要发布新的推荐正式版，先运行：
 
 ```sh
-taf publish --release --build --dry-run
+taf publish --release --dry-run
 ```
 
-预演可能查询远端；核对仓库、远端检查状态、tag、渠道、提交内容和构建选项。`--build` 只要求构建命令，不构建镜像。预演不构建、不提交、不打 tag、不推送，也不创建 GitHub Release。预发布加 `--pre`；经授权创建不存在的公开仓库时，预演就加 `--create-repo --public`。实际创建仓库时默认还会配置不可变 Release 和发布标签规则集，请先确认有相应管理权限。
+预演可能查询远端；核对仓库、远端检查状态、tag、渠道、提交内容和构建选项。预演不构建、不提交、不打 tag、不推送，也不创建 GitHub Release。
+
+若要在创建发布提交前顺便构建本地命令包装器和快照，预演和正式发布时都加 `--build`。该选项不构建容器镜像。
+预发布加 `--pre`；经授权创建不存在的公开仓库时，预演就加 `--create-repo --public`。实际创建仓库时默认还会配置不可变 Release 和发布标签规则集，请先确认有相应管理权限。
 
 **确认后再发布。** 保留全部已核对的选项，只将 `--dry-run` 换成 `--yes`。
 上面推荐正式版的例子对应：
 
 ```sh
-taf publish --release --build --yes
+taf publish --release --yes
 ```
 
 **发布失败后，先查[发布事务记录](troubleshooting.cn.md#publish-retry)。** 预演不写事务，也不锁定标签。

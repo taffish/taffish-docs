@@ -338,7 +338,7 @@ project / source / documentation / release page
 ## Maintainer Notes
 taf check
 taf compile -- --help
-taf publish --build --release --dry-run
+taf publish --release --dry-run
 docker build --check -f docker/Dockerfile .
 ```
 
@@ -494,7 +494,7 @@ TAFFISH_CONTAINER_BACKEND=docker target/taf-my-tool-v1.0.0-r1 -- --help
 **按目标渠道预演。** 推荐正式版：
 
 ```sh
-taf publish --build --release --dry-run
+taf publish --release --dry-run
 ```
 
 预发布加 `--pre`，非默认维护版加 `--no-latest`。只有只发 tag 时才用 `taf publish --dry-run`。预演可能访问远端，不构建、不提交、不推送。正常应为 `outcome: planned` 和 `remote: checked`，且没有跳过或不可用的必需检查。仅确认首包目标未创建时，用 `--create-repo` 预演，可接受 `remote: missing`，由维护者另行建仓。预演通过不代表已发布。

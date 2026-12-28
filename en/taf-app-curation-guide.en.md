@@ -373,7 +373,7 @@ project / source / documentation / release page
 ## Maintainer Notes
 taf check
 taf compile -- --help
-taf publish --build --release --dry-run
+taf publish --release --dry-run
 docker build --check -f docker/Dockerfile .
 ```
 
@@ -537,7 +537,7 @@ For tools that use pipes, capture stdout and stderr separately and check output 
 **Preview the intended channel.** For a recommended release:
 
 ```sh
-taf publish --build --release --dry-run
+taf publish --release --dry-run
 ```
 
 Add `--pre` for a prerelease or `--no-latest` for a maintenance release. Use `taf publish --dry-run` for a tag-only publish. The preview may contact the remote but does not build, commit or push. Expect `outcome: planned` and `remote: checked`, with no skipped or unavailable required checks. Only for a verified missing first repository, preview with `--create-repo` and accept `remote: missing`, leaving creation to the maintainer. A successful preview is not publication.

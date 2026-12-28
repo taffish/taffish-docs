@@ -680,20 +680,23 @@ the summary for the publish commit, and the full file becomes the GitHub Release
 notes. Since 0.8.1, the first-line placeholders `TODO` and `TODO: release summary`
 are rejected; the word `todo` inside a real summary is fine.
 
-**Preview the exact command you intend to run.** For example, to build the wrapper
-and publish a new recommended release:
+**Preview the exact command you intend to run.** By default, TAFFISH publishes the
+App source. To publish a new recommended release, first run:
 
 ```sh
-taf publish --release --build --dry-run
+taf publish --release --dry-run
 ```
 
-A dry run may query the remote. Check the repository, remote check status, tag, channel, proposed files and build setting. `--build` requests a command build only, not an image. A preview does not build, commit, tag, push or create a GitHub Release. Include `--pre` for a prerelease or `--create-repo --public` when authorized to create a missing public repository. Actual repository creation also configures immutable releases and the release-tag ruleset by default. Check administrative permissions first.
+A dry run may query the remote. Check the repository, remote check status, tag, channel, proposed files and build setting. A preview does not build, commit, tag, push or create a GitHub Release.
+
+To also build the local command wrapper and snapshot before creating the release commit, add `--build` to both the preview and the publish command. This option does not build a container image.
+Include `--pre` for a prerelease or `--create-repo --public` when authorized to create a missing public repository. Actual repository creation also configures immutable releases and the release-tag ruleset by default. Check administrative permissions first.
 
 **Publish only after checking the plan.** Keep all selected options and replace
 `--dry-run` with `--yes`. For the recommended release above:
 
 ```sh
-taf publish --release --build --yes
+taf publish --release --yes
 ```
 
 **After a failure, check the [publish journal](troubleshooting.en.md#publish-retry).** A dry run neither writes a journal nor reserves the tag.

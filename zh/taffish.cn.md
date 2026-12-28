@@ -994,7 +994,7 @@ taf build --all --backend docker
 以下预演会核对 Git 和远端状态，不构建、不发布：
 
 ```sh
-taf publish --release --build --dry-run
+taf publish --release --dry-run
 ```
 
 如果是预发布、保留现有 Latest 的维护版，或只打 tag 而不创建 GitHub Release，
