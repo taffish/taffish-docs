@@ -233,6 +233,7 @@ Blocker：
 - [ ] 编排入口标为 `dispatch=flow`；无用户参数块的固定调用不造槽位。公开槽位与源码、帮助和 README 一致，已核对目标版本、子入口、父流程提供的参数及待核实项。
 - [ ] 分别测试省略和传入步骤参数的真实路径；未把 MCP 匹配子帮助或生成父流程预览当作已验证转交。
 - [ ] README 面向用户，解释任务、输入、输出、示例和限制。
+- [ ] 官方 Flow 的 README 已按 [App 引用示例](taf-app-curation-guide.cn.md#readmemd)核对引用提示和完整引文。
 - [ ] `docs/help.md` 是纯文本命令手册风格。
 - [ ] 使用 TAFFISH 0.13.0 及以上版本时，待发布提交已包含有效、状态为 `ready` 的 `docs/interface.cwl`，其身份和完整包装版本与本 Flow 相符。[App 发布指南](app-developer-guide.cn.md#发布)
 - [ ] `docs/help.md` 没有 Markdown 标题、三反引号代码围栏、Markdown 链接或表格。

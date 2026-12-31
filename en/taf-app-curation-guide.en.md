@@ -341,12 +341,25 @@ formats, output semantics, resource guidance, troubleshooting, citation/license,
 and maintenance checks. Do not put information required for a basic run only in
 README; help should still be self-sufficient for normal command-line use.
 
-Recommended sections:
+When preparing an official App README, include both citation elements below.
+This applies to third-party and first-party tools and flows. Researchers
+choose whether to cite TAFFISH.
+
+- Put the one-line request after the title and short description, before any
+  metadata or the first section.
+- Keep existing license notices and upstream citations first. End the final
+  `## License and Citation` section with `### Citing TAFFISH` and the reference
+  below. If there is no such section, end with a standalone `## Citing TAFFISH`.
+  Do not use the TAFFISH paper for `[upstream]` metadata.
+
+Example for a containerized tool:
 
 ```text
 # taf-my-tool
 
 Short description.
+
+> If you use TAFFISH in your research, please [cite the TAFFISH paper](https://doi.org/10.1093/bioinformatics/btag825).
 
 ## Installation
 taf update
@@ -375,6 +388,14 @@ taf check
 taf compile -- --help
 taf publish --release --dry-run
 docker build --check -f docker/Dockerfile .
+
+## License and Citation
+
+Package and upstream licenses; upstream citation where applicable.
+
+### Citing TAFFISH
+
+Han K et al. [TAFFISH: shell-native command-level reproducibility for bioinformatics](https://doi.org/10.1093/bioinformatics/btag825). *Bioinformatics*. 2026;42(12):btag825.
 ```
 
 Current recommendation:

@@ -93,6 +93,26 @@ def flow_table(text):
     return rows
 
 
+def app_readme(text, name, preview):
+    templates = [b for b in snippets(text, "text") if b.startswith("# taf-my-tool\n")]
+    check(len(templates) == 1, f"{name}: expected one App README example")
+    if len(templates) != 1:
+        return
+    template, = templates
+    check(preview in template.splitlines(), f"{name}: use the source preview in the README template")
+    doi = "https://doi.org/10.1093/bioinformatics/btag825"
+    request = f"> If you use TAFFISH in your research, please [cite the TAFFISH paper]({doi})."
+    reference = ("Han K et al. [TAFFISH: shell-native command-level reproducibility for "
+                 f"bioinformatics]({doi}). *Bioinformatics*. 2026;42(12):btag825.")
+    check(template.startswith(f"# taf-my-tool\n\nShort description.\n\n{request}\n\n"),
+          f"{name}: place the TAFFISH citation request just after the introduction")
+    _, _, last = template.rpartition("\n## License and Citation\n")
+    upstream, _, citation = last.partition("\n\n### Citing TAFFISH\n\n")
+    check("upstream citation" in upstream and citation.rstrip() == reference
+          and template.count(doi) == 2,
+          f"{name}: keep the upstream citation first and finish with the TAFFISH reference")
+
+
 def audit():
     pages = {}
     n_links = n_blocks = 0
@@ -159,8 +179,7 @@ def audit():
                       f"{path.name}: preview and publish with the same release options")
                 check("`--build`" in prose, f"{path.name}: explain the optional wrapper build")
             if path.name.startswith("taf-app-curation-guide."):
-                check(any(preview in block.splitlines() for block in snippets(text, "text")),
-                      f"{path.name}: use the source preview in the README template")
+                app_readme(text, path.name, preview)
         if path.name.startswith(("mcp-clients.", "taffish-mcp.")):
             for example in snippets(text, "json"):
                 servers = json.loads(example).get("mcpServers", {})

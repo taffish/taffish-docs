@@ -268,6 +268,7 @@ Recommended baseline layout:
 - [ ] Orchestration entries use `dispatch=flow`. Fixed calls without user blocks invent no slots. Exposed slots agree with source, help and README. Target releases, child entries, parent-provided inputs and unresolved issues have been reviewed.
 - [ ] Tested actual calls with and without step arguments. Matching child help or previewing the parent with MCP does not establish forwarding.
 - [ ] README explains task, inputs, outputs, examples, and limits.
+- [ ] The official Flow README follows the [App citation example](taf-app-curation-guide.en.md#readmemd).
 - [ ] `docs/help.md` is plain terminal manual text.
 - [ ] For TAFFISH 0.13.0 or later, the release commit contains a valid, `ready` `docs/interface.cwl` matching this flow and its full packaging version. [App publishing guide](app-developer-guide.en.md#publish)
 - [ ] `docs/help.md` has no Markdown headings, fenced code blocks, Markdown links, or tables.

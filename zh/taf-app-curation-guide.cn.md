@@ -306,12 +306,19 @@ README 面向 GitHub 页面、人工审核和深度用户，比 `docs/help.md` �
 资源建议、故障定位、citation/license 和维护检查。不要把基本运行所需的信息只放在
 README；help 仍应能支撑普通命令行使用。
 
-推荐章节：
+官方 App 的 README 要包含下例中的引用提示和完整引文，第三方与自研的工具和 Flow 均适用。研究者可自行决定是否引用。
+
+- 在标题和简介后、元数据或首节之前，单列一行引用提示。
+- 保留已有许可说明和上游引用，放在 TAFFISH 引文之前。在末节 `## License and Citation` 最后加上 `### Citing TAFFISH` 和下例中的引文。若没有该末节，则以独立的 `## Citing TAFFISH` 收尾。不要把 TAFFISH 论文填入 `[upstream]` 字段。
+
+以容器化工具为例：
 
 ```text
 # taf-my-tool
 
 Short description.
+
+> If you use TAFFISH in your research, please [cite the TAFFISH paper](https://doi.org/10.1093/bioinformatics/btag825).
 
 ## Installation
 taf update
@@ -340,6 +347,14 @@ taf check
 taf compile -- --help
 taf publish --release --dry-run
 docker build --check -f docker/Dockerfile .
+
+## License and Citation
+
+Package and upstream licenses; upstream citation where applicable.
+
+### Citing TAFFISH
+
+Han K et al. [TAFFISH: shell-native command-level reproducibility for bioinformatics](https://doi.org/10.1093/bioinformatics/btag825). *Bioinformatics*. 2026;42(12):btag825.
 ```
 
 当前建议：
